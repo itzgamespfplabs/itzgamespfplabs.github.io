@@ -621,6 +621,7 @@ function openGif() {
 }
 $('#gif').onclick = openGif;
 $('#gmake').onclick = async () => {
+  if (!animOf(S.anim)) return openGif();
   const a = animOf(S.anim), me = ++job, n = gifSize, delay = Math.round(100 / gifFps), count = Math.max(4, Math.round(a.dur / S.speed * 100 / delay)), bar = $('#gbar'), clear = S.bg.type === 'none';
   $('#gmake').disabled = true; $('#gdl').hidden = true; bar.hidden = false; bar.value = 0; $('#gmsg').textContent = 'Filming...'; busy = true; play('click');
   let w;

@@ -167,9 +167,9 @@ export class Gorilla {
   setColor(hex) { this.color = new THREE.Color(hex); if (!this.special) this.bodyMat.color.copy(this.color); }
 
   async setFace(name, paint) {
-    const k = (this.token.face = {});
+    const k = (this.token.facePic = {});
     const t = await loadTex(base + `faces/${name}.png`);
-    if (this.token.face !== k) return;
+    if (this.token.facePic !== k) return;
     const c = paint?.(t.image), old = this.painted; this.painted = null;
     if (c) { const n = (this.painted = t.clone()); n.source = new THREE.Source(c); n.needsUpdate = true; }
     this.faceMat.map = this.painted || t; this.faceMat.needsUpdate = true; old?.dispose();
@@ -177,7 +177,7 @@ export class Gorilla {
 
   /** kind: null | 'lava' | 'ice' | 'rock' | a fur item id */
   async setFur(kind) {
-    const k = (this.token.fur = {});
+    const k = (this.token.furSkin = {});
     const T = { lava: 'lavasmall', ice: 'iceberg1', rock: 'dirtstones' };
     let body = this.fur, chest = this.fur, cc = [1, 1, 1], ch = 0, special = !!kind;
     if (T[kind]) body = await loadTex(base + `assets/tex/${T[kind]}.png`);
@@ -187,7 +187,7 @@ export class Gorilla {
       if (f.chest) chest = await loadTex(base + `assets/tex/${f.chest}.webp`); else chest = null;
       cc = f.chestc; ch = 1;
     } else special = false;
-    if (this.token.fur !== k) return;
+    if (this.token.furSkin !== k) return;
     this.special = special;
     const chan = (t, c) => { if (!t || t.channel === c) return t; const n = t.clone(); n.channel = c; return n; };
     this.bodyMat.map = chan(body, ch);
