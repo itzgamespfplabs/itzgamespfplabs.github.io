@@ -1,8 +1,15 @@
 import { Gorilla, THREE, makeLights, clonePose } from './engine.js';
-import { POSES } from './poses.js';
-import { ANIMS, animOf, sample } from './anims.js';
+import * as gtPoses from './poses.js';
+import * as gtAnims from './anims.js';
+import * as gilla from './gilla.js';
 import { PARTS, KITS, EXTRA_COLOUR, paint } from './makeup.js';
 import { LOOKS, shade } from './shaders.js';
+
+// Which game this page is for. Both share the editor; the monkey, looks, places and theme differ.
+const GILLA = document.documentElement.dataset.game === 'gilla';
+const { POSES } = GILLA ? gilla : gtPoses, { ANIMS, sample } = GILLA ? gilla : gtAnims;
+const animOf = (id) => ANIMS.find((a) => a.id === id);
+const DIR = GILLA ? gilla.DIR : 'assets/', THUMBS = DIR + 'thumbs/', KEY = GILLA ? 'gl-state' : 'cc-state', FONT = 'Minecraft';
 
 const $ = (s) => document.querySelector(s);
 const el = (tag, props = {}, ...kids) => {
@@ -42,11 +49,13 @@ function play(n, vol = 0.5) {
 }
 
 // ---------------------------------------------------------------- data
-const FACES = [['classic', 'Classic'], ['happy', 'Happy'], ['laughing', 'Laughing'], ['starry', 'Starry eyes'], ['smug', 'Smug'], ['goofy', 'Goofy'], ['silly', 'Silly'], ['bored', 'Bored'], ['tired', 'Tired'], ['serious', 'Serious'], ['sideeye', 'Side eye'], ['worried', 'Worried'], ['sad', 'Sad'], ['dizzy', 'Dizzy'], ['angry', 'Angry'], ['grumpy', 'Grumpy'], ['blocky', 'Blocky'], ['simple', 'Simple'], ['glow', 'Glowing']];
-const BGS = [['hill', 'Hill'], ['forest', 'Forest'], ['rocks', 'Rocks'], ['cloudhill', 'Cloud hill'], ['mountain', 'Mountain'], ['meadow', 'Meadow'], ['stump', 'Stump'], ['sky', 'Sky'], ['bigsky', 'Big sky'], ['blockclouds', 'Block clouds'], ['blocksky', 'Block sky'], ['galaxy', 'Galaxy']];
+const FACES = GILLA ? gilla.FACES : [['classic', 'Classic'], ['happy', 'Happy'], ['laughing', 'Laughing'], ['starry', 'Starry eyes'], ['smug', 'Smug'], ['goofy', 'Goofy'], ['silly', 'Silly'], ['bored', 'Bored'], ['tired', 'Tired'], ['serious', 'Serious'], ['sideeye', 'Side eye'], ['worried', 'Worried'], ['sad', 'Sad'], ['dizzy', 'Dizzy'], ['angry', 'Angry'], ['grumpy', 'Grumpy'], ['blocky', 'Blocky'], ['simple', 'Simple'], ['glow', 'Glowing']];
+const BGS = GILLA ? [['gilla/storeroom', 'Storeroom'], ['gilla/redhall', 'Red hall'], ['gilla/mines', 'Blue mines'], ['gilla/caves', 'Purple caves'], ['gilla/vault', 'Vault'], ['gilla/lockers', 'Lockers'], ['gilla/tunnel', 'Long tunnel'], ['gilla/boiler', 'Boiler room'], ['gilla/metro', 'Platform'], ['gilla/carpark', 'Car park'], ['gilla/yellow', 'Yellow room'], ['gilla/rotten', 'Rotten room'], ['gilla/burnt', 'Burnt room'], ['gilla/night', 'Night camp']] : [['hill', 'Hill'], ['forest', 'Forest'], ['rocks', 'Rocks'], ['cloudhill', 'Cloud hill'], ['mountain', 'Mountain'], ['meadow', 'Meadow'], ['stump', 'Stump'], ['sky', 'Sky'], ['bigsky', 'Big sky'], ['blockclouds', 'Block clouds'], ['blocksky', 'Block sky'], ['galaxy', 'Galaxy']];
 const COLOURS = [['900', 'Red'], ['940', 'Orange'], ['990', 'Yellow'], ['090', 'Green'], ['020', 'Dark green'], ['199', 'Teal'], ['059', 'Sky blue'], ['009', 'Blue'], ['409', 'Purple'], ['919', 'Pink'], ['743', 'Salmon'], ['420', 'Brown'], ['999', 'White'], ['444', 'Grey'], ['000', 'Black']];
-const FILLS = [['#ffc93c', '#ff7a3c'], ['#5ec8ff', '#2f6bff'], ['#8be36b', '#1f7a4d'], ['#ff8fc7', '#8b4dff'], ['#f3f1dc', '#c9bd94'], ['#454b63', '#12141f'], ['#ff5a4d', '#7a1030'], ['#ffffff', '#ffffff'], ['#000000', '#000000']];
-const SLOTS = [['hat', 'Hats', 'hat'], ['face', 'Face', 'face'], ['neck', 'Neck', 'neck'], ['body', 'Shirts', 'body'], ['badge', 'Badges', 'badge'], ['back', 'Back', 'back'], ['hands', 'Gloves', 'hands'], ['holdR', 'Right hand', 'hold'], ['holdL', 'Left hand', 'hold'], ['chest', 'Big gear', 'hold']];
+const FILLS = GILLA ? [['#3a4150', '#0b0d12'], ['#b3121d', '#1a0406'], ['#58d043', '#0d2a12'], ['#19b7e6', '#04141f'], ['#a13be0', '#14041f'], ['#ffc21a', '#3a2600'], ['#e9edf2', '#8a92a0'], ['#ffffff', '#ffffff'], ['#000000', '#000000']] : [['#ffc93c', '#ff7a3c'], ['#5ec8ff', '#2f6bff'], ['#8be36b', '#1f7a4d'], ['#ff8fc7', '#8b4dff'], ['#f3f1dc', '#c9bd94'], ['#454b63', '#12141f'], ['#ff5a4d', '#7a1030'], ['#ffffff', '#ffffff'], ['#000000', '#000000']];
+const SLOTS = GILLA ? [['hat', 'Hats', 'hat'], ['face', 'Face', 'face'], ['neck', 'Neck', 'neck'], ['body', 'Suits', 'body'], ['badge', 'Badges', 'badge'], ['back', 'Back', 'back'], ['bottom', 'Bottom', 'bottom'], ['holdR', 'Right hand', 'hold'], ['holdL', 'Left hand', 'hold'], ['tag', 'Name tag', 'tag']] : [['hat', 'Hats', 'hat'], ['face', 'Face', 'face'], ['neck', 'Neck', 'neck'], ['body', 'Shirts', 'body'], ['badge', 'Badges', 'badge'], ['back', 'Back', 'back'], ['hands', 'Gloves', 'hands'], ['holdR', 'Right hand', 'hold'], ['holdL', 'Left hand', 'hold'], ['chest', 'Big gear', 'hold']];
+// Gilla name tags: id, words, bright colour, pale colour, where the fade starts (0 pale, 0.5 bright), how many fades fit the word. The game fades between the two along the word.
+const RANKS = [['owner', 'OWNER', '#ff1c3c', '#ffb3bd', 0.5], ['mod', 'MODERATOR', '#00f59b', '#b4ffe2'], ['creator', 'CONTENT CREATOR', '#ff2bbd', '#ffb8ea'], ['vip', 'VIP', '#ffc61a', '#fff4cc', 0, 0.5], ['og', 'OG', '#ff8a1c', '#ffddb0', 0, 0.5]];
 const TABS = [['colour', 'Colour'], ['face', 'Face'], ['wear', 'Wear'], ['pose', 'Pose'], ['animate', 'Animate'], ['shaders', 'Shaders'], ['scene', 'Scene']];
 
 const poseOf = (id) => { const p = POSES.find((q) => q.id === id) || POSES[0]; return { y: p.y || 0, torso: [...p.torso], head: [...p.head], L: copy(p.L), R: copy(p.R) }; };
@@ -57,18 +66,20 @@ const DEFAULT = {
   outline: 0, fx: null, tag: '', tagSize: 1, tagColour: '#ffffff',
   shadow: { a: 50, blur: 22, dist: 16 }, anim: null, speed: 1, look: null, lookAmt: 1, lookOn: 'all',
 };
+if (GILLA) { Object.assign(DEFAULT, { code: '090', face: 'open', mo: gilla.faceMo('open'), eye: null, rank: null, rankText: '', rankColour: '#ffffff' }); Object.assign(DEFAULT.bg, { id: 'gilla/storeroom', a: '#3a4150', b: '#0b0d12' }); }
 function valid(s) {
   if (!s || typeof s !== 'object') return copy(DEFAULT);
   const o = { ...copy(DEFAULT), ...s, bg: { ...DEFAULT.bg, ...s.bg }, tweak: { L: {}, R: {}, ...s.tweak }, makeup: { ...s.makeup }, shadow: { ...DEFAULT.shadow, ...s.shadow } };
   if (!/^\d{3}$/.test(o.code) || !o.pose?.L?.t || !o.pose?.R?.t || !Number.isFinite(o.cam?.dist)) return copy(DEFAULT);
   if (o.bg.type === 'upload') o.bg.type = 'img';
+  if (GILLA) { o.mo = { ...DEFAULT.mo, ...s.mo }; o.rankText = String(o.rankText || '').slice(0, 16); if (o.rank !== 'own' && !RANKS.some((r) => r[0] === o.rank)) o.rank = null; }
   return o;
 }
 let S;
-try { S = valid(JSON.parse(localStorage.getItem('cc-state'))); } catch { S = copy(DEFAULT); }
+try { S = valid(JSON.parse(localStorage.getItem(KEY))); } catch { S = copy(DEFAULT); }
 const history = [];
 let saveT;
-function persist() { clearTimeout(saveT); saveT = setTimeout(() => { try { localStorage.setItem('cc-state', JSON.stringify(S)); } catch { /* storage full or blocked */ } }, 250); }
+function persist() { clearTimeout(saveT); saveT = setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { /* storage full or blocked */ } }, 250); }
 let lastKey = '', lastAt = 0;
 /** Remember the state before a change; the same control within a second counts as one step. */
 function mark(key = '') {
@@ -80,7 +91,7 @@ function mark(key = '') {
 }
 
 // ---------------------------------------------------------------- scene
-const g = new Gorilla();
+const g = GILLA ? new gilla.Gilla() : new Gorilla();
 const scene = new THREE.Scene();
 const cam3 = new THREE.PerspectiveCamera(28, 1, 0.05, 30);
 const view = $('#view'), ctx = view.getContext('2d');
@@ -145,7 +156,7 @@ function light(l) {
   lights.sun.color.set(k.sun); lights.sun.intensity = k.sunI; lights.sun.position.set(...k.pos); lights.hemi.intensity = k.hemi; lights.rim.intensity = k.rim;
 }
 /** Draws the whole picture: background, shadow, outline, monke, shader. p is the moment in the loop. */
-function compose(c, n, p = 0, look = lookOf(), solid = false) {
+function compose(c, n, p = 0, look = lookOf(), solid = false, empty = false) {
   if (gl.domElement.width !== n) gl.setSize(n, n, false);
   light(look?.light);
   gl.render(scene, cam3);
@@ -160,7 +171,7 @@ function compose(c, n, p = 0, look = lookOf(), solid = false) {
   }
   q.drawImage(gl.domElement, 0, 0);
   const monke = only ? shade(layer, look, S.lookAmt, p) : layer;
-  c.clearRect(0, 0, n, n); paintBg(c, n);
+  c.clearRect(0, 0, n, n); if (!empty) paintBg(c, n);
   const h = S.shadow;
   c.save();
   if (h.a && !solid) { const k = n / 900; c.shadowColor = `rgba(0,0,0,${h.a / 100})`; c.shadowBlur = h.blur * k * 2; c.shadowOffsetX = h.dist * 0.7 * k; c.shadowOffsetY = h.dist * k; }
@@ -211,8 +222,51 @@ function drape() {
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) pos.setXYZ(j * nx + i, (i / TW - 0.5) * w - h.x, y0 + (0.5 - j / TH) * ht - h.y, soft[i] + Math.min(push, 0.03) + 0.004 - h.z);
   pos.needsUpdate = true; dirty = true;
 }
+/** A skin with its own colours. The Gilla dragon skin uses the colour code instead. */
+const fixedFur = () => S.fur && !(GILLA && S.fur === 'dragon');
+// Gilla shows the name and ranks floating over the head instead, always facing the camera.
+let plate = null, plateH = 0, plateP = 0;
+const PLATE = 0.84 / 1024, PW = 1024, PH = 320;
+const rankOn = () => { if (S.rank === 'own') { const t = S.rankText.trim(), c = S.rankColour; return t ? [t, c, '#' + [1, 3, 5].map((i) => Math.round(parseInt(c.slice(i, i + 2), 16) * 0.3 + 178).toString(16).padStart(2, '0')).join('')] : null; } const r = RANKS.find((x) => x[0] === S.rank); return r ? r.slice(1) : null; };
+async function setPlate() {
+  await document.fonts.load(`60px ${FONT}`);
+  if (!plate) {
+    const cv = document.createElement('canvas'); cv.width = PW; cv.height = PH;
+    const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 16;
+    plate = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthTest: false, depthWrite: false })); plate.center.set(0.5, 0); plate.renderOrder = 9; scene.add(plate);
+  }
+  paintPlate(0); plate.visible = !!plateH; plate.scale.set(PW * PLATE * S.tagSize, PH * PLATE * S.tagSize, 1); dirty = true;
+}
+/** Rank over name, same letter size. p slides the fade along the word, so it loops with a move. */
+function paintPlate(p) {
+  plateP = p;
+  const c = plate.material.map.image.getContext('2d'), rank = rankOn(); c.clearRect(0, 0, PW, PH); c.textAlign = 'center'; c.textBaseline = 'alphabetic';
+  let y = PH - 20, top = 0;
+  const line = (t, ink) => {
+    let px = 104; c.font = `${px}px ${FONT}, monospace`; const w = c.measureText(t).width; if (w > PW - 24) { px *= (PW - 24) / w; c.font = `${px}px ${FONT}, monospace`; }
+    const cap = c.measureText('H').actualBoundingBoxAscent; c.fillStyle = ink(Math.min(w, PW - 24)); c.fillText(t, PW / 2, y); top = PH - y + cap; y -= cap * 1.72;
+  };
+  if (S.tag) line(S.tag, () => S.tagColour);
+  if (rank) line(rank[0], (w) => {
+    const g2 = c.createLinearGradient((PW - w) / 2, 0, (PW + w) / 2, 0), n = rank[4] || Math.max(1, Math.round(w / 520)), a = new THREE.Color(rank[1]), b = new THREE.Color(rank[2]);
+    for (let i = 0; i <= 24; i++) g2.addColorStop(i / 24, a.clone().lerp(b, 0.5 + 0.5 * Math.cos((i / 24 * n - p + (rank[3] || 0)) * Math.PI * 2)).getStyle());
+    return g2;
+  });
+  plateH = top * PLATE * S.tagSize; plate.material.map.needsUpdate = true;
+}
+/** How far the head and hat reach above the neck joint. */
+const headTop = () => Math.max(0.3, ...['hat', 'face'].map((k) => g.byId.get(S.worn[k])).filter(Boolean).map((i) => i.lo[1] + i.ex[1] - g.rest.head.h.y)) + 0.025;
+/** Moves the camera back so the tag fits without changing where the body sits in the frame. */
+function roomy(v) { if (!plate?.visible) return v; const a = plateH + headTop() - 0.3; return [v[0], v[1], v[2] + a / 2 / Math.tan(cam3.fov * Math.PI / 360), v[3], v[4] + a / 2]; }
+function placePlate(p = 0) {
+  if (!plate?.visible) return;
+  if (p !== plateP && rankOn()) paintPlate(p);
+  const m = g.b.head.matrixWorld.elements, n = Math.hypot(m[4], m[5], m[6]), h = headTop(), u = m[5] / n;
+  plate.position.set(m[12] + m[4] / n * h, u > 0 ? m[13] + u * h + 0.05 * (1 - u) : g.b.torso.matrixWorld.elements[13] + 0.2, m[14]); plate.updateMatrixWorld();
+}
 async function setTag(text) {
-  await document.fonts.load('60px Minecraft');
+  if (GILLA) return setPlate();
+  await document.fonts.load(`60px ${FONT}`);
   if (text !== S.tag) return;
   if (!tagMesh) {
     const cv = document.createElement('canvas'); cv.width = 1280; cv.height = 256;
@@ -222,7 +276,7 @@ async function setTag(text) {
   }
   const cv = tagMesh.material.map.image, c = cv.getContext('2d'), W = cv.width, Y = cv.height;
   c.clearRect(0, 0, W, Y); c.textAlign = 'center'; c.textBaseline = 'middle';
-  let px = 176; do { px -= 4; c.font = `${px}px Minecraft, monospace`; } while (c.measureText(text).width > 880 && px > 40);
+  let px = 176; do { px -= 4; c.font = `${px}px ${FONT}, monospace`; } while (c.measureText(text).width > 880 && px > 40);
   const rgb = [1, 3, 5].map((i) => parseInt(S.tagColour.slice(i, i + 2), 16)), pale = rgb[0] * 0.3 + rgb[1] * 0.59 + rgb[2] * 0.11 > 110;
   c.lineJoin = 'round'; c.lineWidth = px * 0.24; c.strokeStyle = pale ? '#15100a' : '#ffffff'; c.strokeText(text, W / 2, Y / 2); c.fillStyle = S.tagColour; c.fillText(text, W / 2, Y / 2);
   tagMesh.material.map.needsUpdate = true; tagMesh.visible = !!text; drape(); dirty = true;
@@ -233,7 +287,7 @@ const playing = () => (tab !== 'pose' && animOf(S.anim)) || null;
 const moment = (a, p) => { const m = sample(a, p, S.pose, S.cam); return { v: [...flat(m.pose), ...camList(m.cam)], sq: m.sq }; };
 /** Eases from wherever the monke is now into the loop. */
 function startAnim() { phase = 0; mix = 0; from = live && live.slice(); dirty = true; }
-function fxFrame(p) { if (fxSprite) fxSprite.material.map.offset.x = (playing() ? Math.floor(p * 6) % 3 : 1) / 3; }
+function fxFrame(p) { if (GILLA) { const a = playing(); g.express(a?.face ? a.face(p, S.mo) : S.mo); } if (fxSprite) fxSprite.material.map.offset.x = (playing() ? Math.floor(p * 6) % 3 : 1) / 3; }
 let prev = 0;
 function tickFrame(now) {
   requestAnimationFrame(tickFrame);
@@ -268,8 +322,8 @@ function draw(p = 0) {
   const cut = N();
   g.applyPose(unflat(live.slice(0, cut)));
   const q = squash + extra; g.root.scale.set(1 - q * 0.5, 1 + q, 1 - q * 0.5); fxFrame(p);
-  placeCamera(live.slice(cut));
-  g.root.updateMatrixWorld(true);
+  placeCamera(roomy(live.slice(cut)));
+  g.root.updateMatrixWorld(true); placePlate(p);
   compose(ctx, view.width, p);
   if (!$('#handles').hidden) placeHandles();
 }
@@ -289,7 +343,7 @@ let toastT;
 function toast(t) { const n = $('#toast'); n.textContent = t; n.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => n.classList.remove('on'), 2600); }
 const fail = () => { play('error'); toast('That did not load. Try again.'); };
 function tweakHold(s) { g.setHoldTweak(s, S.tweak[s]); dirty = true; }
-const putFace = () => g.setFace(S.face, (img) => paint(img, S.makeup)).then(() => { dirty = true; });
+const putFace = () => GILLA ? g.setEyes(S.eye).then(() => { g.setPaint(gilla.paint(S.makeup)); dirty = true; }) : g.setFace(S.face, (img) => paint(img, S.makeup)).then(() => { dirty = true; });
 async function apply() {
   g.setColor(hex(S.code)); dirty = true;
   const jobs = [putFace(), g.setFur(S.fur), setFx(S.fx)];
@@ -323,9 +377,28 @@ function slider(label, min, max, step, get, set, fmt = (v) => Math.round(v)) {
 }
 function sprite(slot, id, cols = 14) {
   const { i, rows } = thumbIndex[slot + id];
-  return el('i', { style: `background-image:url(assets/thumbs/${slot}.webp);background-size:${cols * 100}% ${rows * 100}%;background-position:${i % cols / (cols - 1) * 100}% ${rows > 1 ? Math.floor(i / cols) / (rows - 1) * 100 : 0}%` });
+  return el('i', { style: `background-image:url(${THUMBS}${slot}.webp);background-size:${cols * 100}% ${rows * 100}%;background-position:${i % cols / (cols - 1) * 100}% ${rows > 1 ? Math.floor(i / cols) / (rows - 1) * 100 : 0}%` });
 }
+/** One picture from a single-row sheet. */
+const strip = (sheet, i, n) => el('i', { style: `background-image:url(${THUMBS}${sheet}.webp);background-size:${n * 100}% 100%;background-position:${i / (n - 1) * 100}% 0` });
 const tile = (pic, label, on, onclick) => live2(el('button', { className: 'tile', type: 'button', onclick, title: label }, pic, el('small', {}, label)), on);
+
+/** A text box with a colour next to it. */
+function textAndColour(label, empty, max, textKey, colourKey) {
+  const name = el('input', { type: 'text', maxLength: max, value: S[textKey], placeholder: empty, 'aria-label': label, oninput: () => { mark(textKey); S[textKey] = name.value.toUpperCase(); setTag(S.tag); refresh(); } });
+  const col = el('input', { type: 'color', value: S[colourKey], 'aria-label': `${label} colour`, oninput: () => { mark(colourKey); S[colourKey] = col.value; setTag(S.tag); } });
+  hooks.push(() => { col.value = S[colourKey]; if (document.activeElement !== name) name.value = S[textKey]; });
+  return el('div', { className: 'row', style: 'margin-bottom:12px' }, name, col);
+}
+const nameControls = (title) => [el('h3', {}, title), textAndColour(title, 'No name', 12, 'tag', 'tagColour'), slider('Name size', 0.6, 1.5, 0.05, () => S.tagSize, (v) => { S.tagSize = v; GILLA ? setPlate() : drape(); }, (v) => Math.round(v * 100))];
+const rankControls = () => {
+  const choose = (r) => { mark(); const on = S.rank === r; S.rank = on ? null : r; play(on ? 'remove' : 'equip'); setPlate(); refresh(); };
+  const own = textAndColour('Your own tag', 'Type anything', 16, 'rankText', 'rankColour'); own.addEventListener('input', () => { S.rank = S.rankText.trim() ? 'own' : null; setPlate(); refresh(); });
+  return [el('h3', {}, 'Tag'), el('div', { className: 'sub ranks' }, live2(el('button', { type: 'button', onclick: () => { if (S.rank) choose(S.rank); } }, 'No tag'), () => !S.rank),
+    ...RANKS.map(([r, n, a, b]) => live2(el('button', { type: 'button', style: `--a:${a};--b:${b}`, onclick: () => choose(r) }, el('span', {}, n)), () => S.rank === r)),
+    live2(el('button', { type: 'button', onclick: () => { if (S.rankText.trim()) choose('own'); else own.querySelector('input').focus(); } }, 'Your own'), () => S.rank === 'own')),
+  el('h3', {}, 'Your own tag'), own];
+};
 
 const PANELS = {
   colour() {
@@ -333,13 +406,13 @@ const PANELS = {
     const box = el('input', { type: 'text', id: 'codebox', inputMode: 'numeric', maxLength: 3, autocomplete: 'off', 'aria-label': 'Colour code, three digits', oninput: () => {
       box.value = box.value.replace(/\D/g, ''); if (box.value.length === 3) setCode(box.value);
     }, onblur: () => { box.value = S.code; } });
-    const sync = () => { sw.style.background = S.fur ? '#8a8a7a' : hex(S.code); if (document.activeElement !== box || box.value.length === 3) box.value = S.code; };
+    const sync = () => { sw.style.background = fixedFur() ? '#8a8a7a' : hex(S.code); if (document.activeElement !== box || box.value.length === 3) box.value = S.code; };
     hooks.push(sync); sync();
     // Three upright sliders: drag up for more, down for less. Each stops on the digits 0 to 9.
     const lanes = ['Red', 'Green', 'Blue'].map((n, r) => {
       const knob = el('span', { className: 'knob' }), track = el('div', { className: 'track' }, ...Array.from({ length: 10 }, (_, i) => el('i', { style: `bottom:${i / 9 * 100}%` })), knob);
       const lane = el('div', { className: 'lane', role: 'slider', tabIndex: 0, 'aria-label': n, 'aria-orientation': 'vertical', 'aria-valuemin': 0, 'aria-valuemax': 9 }, track);
-      const put = (d) => { d = clamp(d, 0, 9); if (S.fur || +S.code[r] !== d) setCode(S.code.slice(0, r) + d + S.code.slice(r + 1), 'lane' + r); };
+      const put = (d) => { d = clamp(d, 0, 9); if (fixedFur() || +S.code[r] !== d) setCode(S.code.slice(0, r) + d + S.code.slice(r + 1), 'lane' + r); };
       const at = (e) => { const b = track.getBoundingClientRect(); put(Math.round((b.bottom - e.clientY) / b.height * 9)); };
       let held = false;
       lane.addEventListener('pointerdown', (e) => { if (e.button) return; held = true; lastKey = ''; lane.classList.add('held'); lane.setPointerCapture(e.pointerId); at(e); });
@@ -360,9 +433,9 @@ const PANELS = {
     const skin = async (k) => { mark(); S.fur = S.fur === k ? null : k; play(S.fur ? 'equip' : 'remove'); persist(); refresh(); try { await g.setFur(S.fur); bump(); } catch { fail(); } };
     return [
       el('h3', {}, 'Colour code'), el('div', { className: 'mixer' }, el('div', { className: 'lanes' }, ...lanes), el('div', { className: 'code' }, sw, box)),
-      el('h3', {}, 'Quick colours'), el('div', { className: 'grid', style: '--w:72px' }, ...COLOURS.map(([c, n]) => tile(el('span', { className: 'dot', style: `background:${hex(c)}` }), n, () => !S.fur && S.code === c, () => setCode(c)))),
+      el('h3', {}, 'Quick colours'), el('div', { className: 'grid', style: '--w:72px' }, ...COLOURS.map(([c, n]) => tile(el('span', { className: 'dot', style: `background:${hex(c)}` }), n, () => !fixedFur() && S.code === c, () => setCode(c)))),
       el('h3', {}, 'Special fur'), el('div', { className: 'grid' },
-        ...[['lava', 'Lava', 'lavasmall'], ['ice', 'Ice', 'iceberg1'], ['rock', 'Rock', 'dirtstones']].map(([k, n, t]) => tile(el('img', { src: `assets/tex/${t}.png`, className: 'px', alt: '' }), n, () => S.fur === k, () => skin(k))),
+        ...GILLA ? gilla.SKINS.map(([k, n], i) => tile(strip('skins', i, gilla.SKINS.length), n, () => S.fur === k, () => skin(k))) : [['lava', 'Lava', 'lavasmall'], ['ice', 'Ice', 'iceberg1'], ['rock', 'Rock', 'dirtstones']].map(([k, n, t]) => tile(el('img', { src: `assets/tex/${t}.png`, className: 'px', alt: '' }), n, () => S.fur === k, () => skin(k))),
         ...g.man.items.filter((i) => i.slot === 'fur').map((i) => tile(sprite('fur', i.id), i.name, () => S.fur === i.id, () => skin(i.id)))),
     ];
   },
@@ -377,19 +450,27 @@ const PANELS = {
         ...p.kinds.map(([k, n]) => live2(el('button', { type: 'button', onclick: () => wear(k, p.id === 'extra' ? EXTRA_COLOUR[k] : last()) }, n), () => S.makeup[p.id]?.[0] === k))),
       el('div', { className: 'pots' }, ...p.colours.map((c) => live2(el('button', { type: 'button', className: 'pot', style: `--c:${c}`, 'aria-label': `${p.name} colour ${c}`, onclick: () => wear(S.makeup[p.id]?.[0] || p.kinds[0][0], c) }), () => S.makeup[p.id]?.[1] === c)), custom)];
     };
-    return [
+    const mo = (label, k, min) => slider(label, min, 1, 0.05, () => S.mo[k], (v) => { S.mo[k] = v; S.face = 'custom'; refresh(); }, (v) => Math.round(v * 100));
+    const top = GILLA ? [
+      el('h3', {}, 'Face'), el('div', { className: 'grid' }, ...FACES.map(([f, n, m], i) => tile(strip('faces', i, FACES.length), n, () => S.face === f, () => { mark(); S.face = f; S.mo = { ...m }; play('click'); dirty = true; bump(0.7); refresh(); }))),
+      el('h3', {}, 'Eyes'), el('div', { className: 'sub' }, ...[[null, 'Match fur'], ...gilla.EYES].map(([e, n]) => live2(el('button', { type: 'button', onclick: () => { mark(); S.eye = e; play('click'); refresh(); putFace().catch(fail); } }, n), () => S.eye === e))),
+      el('h3', {}, 'Make your own face'), mo('Open mouth', 'm', 0), mo('Scream', 's', 0), mo('Bulge eyes', 'b', 0), mo('Look sideways', 'x', -1), mo('Look up / down', 'y', -1), mo('Cross eyes', 'c', -1),
+    ] : [
       el('h3', {}, 'Face'), el('div', { className: 'grid' }, ...FACES.map(([f, n]) => tile(el('img', { src: `faces/${f}.png`, className: 'px', alt: '', loading: 'lazy' }), n, () => S.face === f, async () => {
         mark(); S.face = f; play('click'); refresh(); try { await putFace(); bump(0.7); } catch { fail(); }
       }))),
+    ];
+    return [...top,
       el('h3', {}, 'Mood mark'), el('div', { className: 'row' }, ...[[null, 'None'], ['anger', 'Angry'], ['puzzled', 'Puzzled']].map(([f, n]) => live2(key(n, () => { mark(); S.fx = f; play('click'); refresh(); setFx(f).catch(fail); }), () => S.fx === f))),
       el('h3', {}, 'Makeup'), el('div', { className: 'row' }, ...KITS.map(([n, k]) => key(n, () => { mark(); S.makeup = copy(k); doll('equip2'); bump(0.6); }, 'small')), key('Wash off', () => { if (!Object.keys(S.makeup).length) return play('error'); mark(); S.makeup = {}; doll('remove'); }, 'small')),
       ...PARTS.flatMap(part),
     ];
   },
   wear() {
-    const list = el('div', { className: 'grid' }), tools = el('div');
+    const list = el('div', { className: 'grid' }), tools = el('div'), tagBox = GILLA && el('div', {}, ...nameControls('Name tag'), ...rankControls());
     const holdSide = () => (sub === 'holdL' ? 'L' : sub === 'holdR' ? 'R' : null);
     const fill = () => {
+      if (GILLA) { const on = sub === 'tag' && !query.trim(); tagBox.hidden = !on; list.hidden = on; if (on) return; }
       marks = marks.filter(([n]) => !list.contains(n));
       const words = query.toLowerCase().split(/\s+/).filter(Boolean);
       const hits = g.man.items.filter((i) => i.slot !== 'fur' && (words.length ? words.every((w) => i.name.toLowerCase().includes(w)) : i.slot === SLOTS.find((s) => s[0] === sub)[2] && (i.slot !== 'hold' || !!i.chest === (sub === 'chest'))));
@@ -408,15 +489,15 @@ const PANELS = {
         el('div', { className: 'row' }, live2(key('Flip', () => { mark(); S.tweak[s].flip = !S.tweak[s].flip; play('click2'); tweakHold(s); refresh(); }, 'small'), () => S.tweak[s].flip))));
     };
     const tabs = el('div', { className: 'sub' }, ...SLOTS.map(([s, n]) => live2(el('button', { type: 'button', onclick: () => { sub = s; query = ''; find.value = ''; play('tab', 0.35); fill(); refresh(); $('#body').scrollTop = 0; } }, n), () => sub === s)));
-    hooks.push(() => SLOTS.forEach(([s], i) => tabs.children[i].classList.toggle('has', !!S.worn[s])), twist);
+    hooks.push(() => SLOTS.forEach(([s], i) => tabs.children[i].classList.toggle('has', s === 'tag' ? !!(S.tag || rankOn()) : !!S.worn[s])), twist);
     const find = el('input', { type: 'search', placeholder: 'Search all cosmetics', 'aria-label': 'Search all cosmetics', value: query, oninput: () => { query = find.value; fill(); } });
     const off = key('Take all off', () => { if (!Object.keys(S.worn).length) return play('error'); mark(); S.worn = {}; play('remove'); refresh(); apply(); bump(-0.8); }, 'small');
     fill(); hooks.at(-2)(); twist();
-    return [tabs, el('div', { className: 'find' }, find, off), tools, list];
+    return [tabs, el('div', { className: 'find' }, find, off), tools, ...(GILLA ? [tagBox] : []), list];
   },
   pose() {
     const rows = Math.ceil(POSES.length / 4), card = (p) => { const i = POSES.indexOf(p); return tile(
-      el('i', { style: `background-image:url(assets/thumbs/poses.webp);background-size:400% ${rows * 100}%;background-position:${i % 4 / 3 * 100}% ${Math.floor(i / 4) / (rows - 1) * 100}%` }),
+      el('i', { style: `background-image:url(${THUMBS}poses.webp);background-size:400% ${rows * 100}%;background-position:${i % 4 / 3 * 100}% ${Math.floor(i / 4) / (rows - 1) * 100}%` }),
       p.name, () => S.poseId === p.id, () => { mark(); S.poseId = p.id; S.pose = poseOf(p.id); S.cam = { ...p.cam }; if (animOf(S.anim)?.full) S.anim = null; play('whoosh', 0.4); bump(0.6); refresh(); }); };
     const hand = (s, n) => [el('h3', {}, n),
       slider('Point finger', 0, 1, 0.05, () => S.pose[s].i, (v) => { S.pose[s].i = v; }, (v) => Math.round(v * 100)),
@@ -441,7 +522,7 @@ const PANELS = {
       if (a?.full) S.cam = { ...POSES.find((p) => p.id === a.pose).cam }; else if (old?.full) S.cam = { ...(POSES.find((p) => p.id === S.poseId) || POSES[0]).cam };
       startAnim(); refresh();
     };
-    const card = (a) => tile(el('i', { className: 'reel', style: `--row:${ANIMS.indexOf(a) / (ANIMS.length - 1) * 100}%;--dur:${a.dur}s;--rows:${ANIMS.length}` }), a.name, () => S.anim === a.id, () => go(S.anim === a.id ? null : a.id));
+    const card = (a) => tile(el('i', { className: 'reel', style: `background-image:url(${THUMBS}anims.webp);--row:${ANIMS.indexOf(a) / (ANIMS.length - 1) * 100}%;--dur:${a.dur}s;--rows:${ANIMS.length}` }), a.name, () => S.anim === a.id, () => go(S.anim === a.id ? null : a.id));
     return [
       el('div', { className: 'row', style: 'margin-bottom:18px' }, key('Save GIF', openGif, 'go'), live2(key('Stop', () => go(null)), () => !S.anim)),
       slider('Speed', 0.4, 2, 0.1, () => S.speed, (v) => { S.speed = v; }, (v) => v.toFixed(1) + 'x'),
@@ -467,9 +548,6 @@ const PANELS = {
   scene() {
     const set = (o, snd = 'click') => { mark(); Object.assign(S.bg, o); play(snd); dirty = true; refresh(); };
     const colour = (k, n) => { const c = el('input', { type: 'color', value: S.bg[k], oninput: () => { mark('c' + k); S.bg.type = 'fill'; S.bg[k] = c.value; dirty = true; refresh(); } }); hooks.push(() => { c.value = S.bg[k]; }); return el('label', { className: 'c' }, c, n); };
-    const name = el('input', { type: 'text', maxLength: 12, value: S.tag, placeholder: 'No name', 'aria-label': 'Name on chest', oninput: () => { mark('tag'); S.tag = name.value.toUpperCase(); setTag(S.tag); } });
-    const nameCol = el('input', { type: 'color', value: S.tagColour, 'aria-label': 'Name colour', oninput: () => { mark('tc'); S.tagColour = nameCol.value; setTag(S.tag); } });
-    hooks.push(() => { nameCol.value = S.tagColour; if (document.activeElement !== name) name.value = S.tag; });
     return [
       el('h3', {}, 'Your own background'), el('div', { className: 'row' }, key('Upload image', () => { play('open'); $('#file').click(); }, 'go'), upload && live2(key('Use my upload', () => set({ type: 'upload' })), () => S.bg.type === 'upload')),
       el('h3', {}, 'Places'), el('div', { className: 'grid' }, ...BGS.map(([b, n]) => tile(el('img', { src: `bg/${b}_t.webp`, alt: '', loading: 'lazy' }), n, () => S.bg.type === 'img' && S.bg.id === b, () => set({ type: 'img', id: b, zoom: 1, x: 0.5, y: 0.5 })))),
@@ -480,14 +558,13 @@ const PANELS = {
       slider('Left / right', 0, 1, 0.01, () => S.bg.x, (v) => { S.bg.x = v; }, (v) => Math.round(v * 100)), slider('Up / down', 0, 1, 0.01, () => S.bg.y, (v) => { S.bg.y = v; }, (v) => Math.round(v * 100)),
       slider('Darken', 0, 80, 1, () => S.bg.dim, (v) => { S.bg.dim = v; }), slider('White outline', 0, 16, 1, () => S.outline, (v) => { S.outline = v; }),
       el('h3', {}, 'Drop shadow'), slider('Darkness', 0, 100, 5, () => S.shadow.a, (v) => { S.shadow.a = v; }), slider('Softness', 0, 60, 1, () => S.shadow.blur, (v) => { S.shadow.blur = v; }), slider('Distance', 0, 80, 1, () => S.shadow.dist, (v) => { S.shadow.dist = v; }),
-      el('h3', {}, 'Name on chest'), el('div', { className: 'row', style: 'margin-bottom:12px' }, name, nameCol),
-      slider('Name size', 0.6, 1.5, 0.05, () => S.tagSize, (v) => { S.tagSize = v; drape(); }, (v) => Math.round(v * 100)),
+      ...(GILLA ? [] : nameControls('Name on chest')),
     ];
   },
 };
 function setCode(c, key = '') {
-  if (S.code === c && !S.fur) { play('click', 0.4); return; }
-  mark(key); const had = S.fur; S.code = c; S.fur = null; play(key ? 'tick' : pick(['click', 'click2']), 0.5); g.setColor(hex(c)); if (had) g.setFur(null).then(() => { dirty = true; }); bump(key ? 0.2 : 0.5); refresh();
+  if (S.code === c && !fixedFur()) { play('click', 0.4); return; }
+  mark(key); const had = fixedFur(); S.code = c; if (had) S.fur = null; play(key ? 'tick' : pick(['click', 'click2']), 0.5); g.setColor(hex(c)); if (had) g.setFur(null).then(() => { dirty = true; }); bump(key ? 0.2 : 0.5); refresh();
 }
 function show(t) {
   const was = playing(); tab = t; if (playing() && !was) startAnim(); marks = marks.filter(([n]) => n.id === 'circle'); hooks = [];
@@ -533,7 +610,7 @@ for (const h of document.querySelectorAll('.handle')) {
       const r = new THREE.Vector3().setFromMatrixColumn(cam3.matrixWorld, 0), up = new THREE.Vector3().setFromMatrixColumn(cam3.matrixWorld, 1);
       const t = new THREE.Vector3(...S.pose[k].t).addScaledVector(r, dx * u).addScaledVector(up, -dy * u);
       // keep the target within arm's reach so the hand never lags behind the pointer
-      const sh = g.b['upper_arm.' + k].getWorldPosition(new THREE.Vector3()); t.sub(sh).clampLength(0.14, 0.82).add(sh);
+      const sh = g.b['upper_arm.' + k].getWorldPosition(new THREE.Vector3()); t.sub(sh).clampLength(0.14, g.reach).add(sh);
       S.pose[k].t = t.toArray();
     }
     refresh(); persist(); dirty = true;
@@ -558,7 +635,7 @@ $('#recentre').onclick = () => { mark(); S.cam = { ...(POSES.find((p) => p.id ==
 $('#random').onclick = () => {
   mark(); play('roll');
   const items = g.man.items, of = (s) => pick(items.filter((i) => i.slot === s && !i.chest)).id, r = Math.random;
-  S.code = Array.from({ length: 3 }, () => Math.floor(r() * 10)).join(''); S.fur = null; S.fx = null; S.face = r() < 0.4 ? 'classic' : pick(FACES)[0];
+  S.code = Array.from({ length: 3 }, () => Math.floor(r() * 10)).join(''); S.fur = null; S.fx = null; S.face = r() < 0.4 && !GILLA ? 'classic' : pick(FACES)[0]; if (GILLA) { S.mo = gilla.faceMo(S.face); S.eye = null; }
   S.worn = {}; S.tweak = { L: {}, R: {} };
   if (r() < 0.8) S.worn.hat = of('hat'); if (r() < 0.45) S.worn.face = of('face'); if (r() < 0.6) S.worn.body = of('body'); else if (r() < 0.6) S.worn.badge = of('badge');
   if (r() < 0.15) S.worn.back = of('back');
@@ -586,20 +663,31 @@ addEventListener('drop', (e) => { e.preventDefault(); if (live && !e.dataTransfe
 
 // ---------------------------------------------------------------- saving
 let size = 1024;
+// Transparent saves leave out the background and the drop shadow. A see-through scene is always transparent.
+let bare = false; const isBare = () => bare || S.bg.type === 'none';
+const bareRow = (box, then) => {
+  const list = [[false, 'With background'], [true, 'Transparent']].map(([v, n]) => el('button', { className: 'key small', type: 'button', onclick: () => { bare = v; play('click'); sync(); then(); } }, n));
+  const sync = () => { list[0].disabled = S.bg.type === 'none'; list.forEach((b, i) => b.setAttribute('aria-pressed', isBare() === !!i)); };
+  $(box).append(...list); return sync;
+};
 $('#sizes').append(...[512, 1024, 2048].map((n) => el('button', { className: 'key small', type: 'button', 'aria-pressed': n === size, onclick: (e) => { size = n; play('click'); for (const b of $('#sizes').children) b.setAttribute('aria-pressed', b === e.currentTarget); } }, `${n} px`)));
 function freeze() { const a = playing(); if (!a) { live = target(); extra = 0; } vel.fill(0); squash = squashV = 0; draw(a ? phase : 0); }
 function render(n) {
   freeze();
-  const c = el('canvas'); c.width = c.height = n; compose(c.getContext('2d'), n, playing() ? phase : 0); dirty = true;
+  const c = el('canvas'); c.width = c.height = n; compose(c.getContext('2d'), n, playing() ? phase : 0, lookOf(), isBare(), isBare()); dirty = true;
   return new Promise((ok, no) => c.toBlob((b) => (b ? ok(b) : no(new Error('no image'))), 'image/png'));
 }
 $('#save').onclick = () => {
-  play('open'); $('#saymsg').textContent = ''; $('#saver').showModal(); busy = true; freeze();
-  const c = $('#shot').getContext('2d'); c.clearRect(0, 0, 320, 320); c.imageSmoothingQuality = 'high'; c.drawImage(view, 0, 0, 320, 320);
+  play('open'); $('#saymsg').textContent = ''; $('#saver').showModal(); busy = true; syncBare(); preview();
 };
+function preview() {
+  freeze(); const t = el('canvas'); t.width = t.height = 640; compose(t.getContext('2d'), 640, playing() ? phase : 0, lookOf(), isBare(), isBare());
+  const c = $('#shot').getContext('2d'); c.clearRect(0, 0, 320, 320); c.imageSmoothingQuality = 'high'; c.drawImage(t, 0, 0, 320, 320);
+}
+const syncBare = bareRow('#bare', () => { $('#saymsg').textContent = ''; preview(); });
 $('#dl').onclick = async () => {
   try {
-    const url = URL.createObjectURL(await render(size)); el('a', { href: url, download: `monke-pfp-${S.fur ? 'special' : S.code}.png` }).click(); setTimeout(() => URL.revokeObjectURL(url), 10000);
+    const url = URL.createObjectURL(await render(size)); el('a', { href: url, download: `${GILLA ? 'gilla' : 'monke'}-pfp-${fixedFur() ? 'special' : S.code}.png` }).click(); setTimeout(() => URL.revokeObjectURL(url), 10000);
     play('save'); $('#saymsg').textContent = 'Saved to your downloads.';
   } catch { play('error'); $('#saymsg').textContent = 'Could not make the picture. Try a smaller size.'; }
 };
@@ -615,14 +703,15 @@ let gifSize = 400, gifFps = 20, gifUrl = null, job = 0;
 const choose = (box, list, get, set) => $(box).append(...list.map(([v, n]) => el('button', { className: 'key small', type: 'button', 'aria-pressed': v === get(), onclick: (e) => { set(v); play('click'); for (const b of $(box).children) b.setAttribute('aria-pressed', b === e.currentTarget); } }, n)));
 choose('#gsizes', [[256, '256 px'], [400, '400 px'], [512, '512 px']], () => gifSize, (v) => { gifSize = v; });
 choose('#gfps', [[10, 'Choppy'], [20, 'Normal'], [25, 'Smooth']], () => gifFps, (v) => { gifFps = v; });
+const syncGifBare = bareRow('#gbare', () => { if (!$('#gdl').hidden) { $('#gout').hidden = $('#gdl').hidden = true; $('#gmsg').textContent = 'Press Make GIF again.'; } });
 function openGif() {
   if (!animOf(S.anim)) { play('error'); toast('Pick a move first, then save it as a GIF.'); if (tab !== 'animate') show('animate'); return; }
-  play('open'); $('#gmsg').textContent = 'Pick a size, then make it.'; $('#gout').hidden = true; $('#gdl').hidden = true; $('#gbar').hidden = true; $('#gifer').showModal();
+  play('open'); $('#gmsg').textContent = 'Pick a size, then make it.'; $('#gout').hidden = true; $('#gdl').hidden = true; $('#gbar').hidden = true; syncGifBare(); $('#gifer').showModal();
 }
 $('#gif').onclick = openGif;
 $('#gmake').onclick = async () => {
   if (!animOf(S.anim)) return openGif();
-  const a = animOf(S.anim), me = ++job, n = gifSize, delay = Math.round(100 / gifFps), count = Math.max(4, Math.round(a.dur / S.speed * 100 / delay)), bar = $('#gbar'), clear = S.bg.type === 'none';
+  const a = animOf(S.anim), me = ++job, n = gifSize, delay = Math.round(100 / gifFps), count = Math.max(4, Math.round(a.dur / S.speed * 100 / delay)), bar = $('#gbar'), clear = isBare();
   $('#gmake').disabled = true; $('#gdl').hidden = true; bar.hidden = false; bar.value = 0; $('#gmsg').textContent = 'Filming...'; busy = true; play('click');
   let w;
   try {
@@ -630,8 +719,8 @@ $('#gmake').onclick = async () => {
     squash = squashV = 0; vel.fill(0);
     for (let i = 0; i < count; i++) {
       const p = i / count, m = moment(a, p); live = m.v; extra = m.sq;
-      const cut = N(); g.applyPose(unflat(live.slice(0, cut))); g.root.scale.set(1 - extra * 0.5, 1 + extra, 1 - extra * 0.5); fxFrame(p); placeCamera(live.slice(cut)); g.root.updateMatrixWorld(true);
-      compose(x, n, p, lookOf(), clear); frames.push(x.getImageData(0, 0, n, n).data.buffer); bar.value = (i + 1) / count * 0.5;
+      const cut = N(); g.applyPose(unflat(live.slice(0, cut))); g.root.scale.set(1 - extra * 0.5, 1 + extra, 1 - extra * 0.5); fxFrame(p); placeCamera(roomy(live.slice(cut))); g.root.updateMatrixWorld(true); placePlate(p);
+      compose(x, n, p, lookOf(), clear, clear); frames.push(x.getImageData(0, 0, n, n).data.buffer); bar.value = (i + 1) / count * 0.5;
       if (i % 3 === 2) await new Promise((r) => setTimeout(r));
       if (me !== job) return;
     }
@@ -648,7 +737,7 @@ $('#gmake').onclick = async () => {
   } catch (e) { console.error(e); if (me === job) { play('error'); $('#gmsg').textContent = 'Could not make the GIF. Try a smaller size.'; } }
   finally { w?.terminate(); if (me === job) { busy = false; bar.hidden = true; $('#gmake').disabled = false; dirty = true; } }
 };
-$('#gdl').onclick = () => { el('a', { href: gifUrl, download: `monke-${S.anim}.gif` }).click(); play('save'); $('#gmsg').textContent = 'Saved to your downloads.'; };
+$('#gdl').onclick = () => { el('a', { href: gifUrl, download: `${GILLA ? "gilla" : "monke"}-${S.anim}.gif` }).click(); play('save'); $('#gmsg').textContent = 'Saved to your downloads.'; };
 $('#gshut').onclick = () => { job++; play('click2'); $('#gifer').close(); };
 $('#gifer').addEventListener('close', () => { if ($('#gifer').open) return; job++; busy = false; $('#gmake').disabled = false; dirty = true; });
 
@@ -666,7 +755,7 @@ $('#gifer').addEventListener('close', () => { if ($('#gifer').open) return; job+
   for (const i of g.man.items) (bySlot[i.slot] ||= []).push(i.id);
   for (const [s, ids] of Object.entries(bySlot)) ids.forEach((id, i) => { thumbIndex[s + id] = { i, rows: Math.ceil(ids.length / 14) }; });
   for (const [s, id] of Object.entries(S.worn)) if (!g.byId.has(id)) delete S.worn[s];
-  if (S.fur && !['lava', 'ice', 'rock'].includes(S.fur) && !g.byId.has(S.fur)) S.fur = null;
+  if (S.fur && !(GILLA ? gilla.SKINS.map((k) => k[0]) : ['lava', 'ice', 'rock']).includes(S.fur) && !g.byId.has(S.fur)) S.fur = null;
   live = target(); vel = new Array(live.length).fill(0);
   $('#undo').disabled = true; muteLabel(); show('colour');
   await apply(); draw(); startAnim(); bump(1.4); $('#load').classList.add('gone');

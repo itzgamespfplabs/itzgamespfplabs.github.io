@@ -46,12 +46,13 @@ export class Gorilla {
     this.packs = new Map();
     this.mats = new Map();
     this.token = {};
+    this.dir = 'assets/'; this.bin = 'gorilla.bin'; this.reach = 0.82;
   }
 
   async load() {
     const [man, buf] = await Promise.all([
-      fetch(base + 'assets/manifest.json').then((r) => r.json()),
-      fetch(base + 'assets/gorilla.bin').then((r) => r.arrayBuffer()),
+      fetch(base + this.dir + 'manifest.json').then((r) => r.json()),
+      fetch(base + this.dir + this.bin).then((r) => r.arrayBuffer()),
     ]);
     this.man = man;
     this.byId = new Map(man.items.map((i) => [i.id, i]));
@@ -83,31 +84,42 @@ export class Gorilla {
     let s = 0;
     g.groups.forEach((n, i) => { geo.addGroup(s, n, i); s += n; });
 
+    if (g.morphs) { geo.morphAttributes.position = g.morphs.map((o) => f(o, g.nv, 3)); geo.morphTargetsRelative = true; }
+    const mats = await this.dress(geo);
+    this.mesh = new THREE.SkinnedMesh(geo, mats);
+    this.mesh.frustumCulled = false;
+    this.mesh.castShadow = this.mesh.receiveShadow = true;
+    this.root.add(this.mesh);
+    this.mesh.bind(this.skeleton, new THREE.Matrix4());
+
+    // How each hand sits in the rest pose, compared with hanging straight down, palm in. Finger curls, wrist turns and grips follow it.
+    // Grips: item space is x right, y up, z front; in the rest pose the thumb side points forward.
+    this.grip = {}; this.hq = {};
+    for (const side of ['L', 'R']) {
+      const sx = side === 'L' ? 1 : -1, h = this.rest['hand.' + side].h, down = basis([0, -1, 0], [-sx, 0, 0]), o = new THREE.Group();
+      this.hq[side] = new THREE.Quaternion();
+      if (g.morphs) {
+        const d = this.rest['f_index_02_' + side].h.clone().add(this.rest['f_middle_02_' + side].h).multiplyScalar(0.5).sub(h), n = new THREE.Vector3(-d.y, d.x, 0).multiplyScalar(-1);
+        this.hq[side].copy(basis(d.toArray(), n.multiplyScalar(n.x * sx > 0 ? -1 : 1).toArray()).multiply(down.invert()));
+        o.position.set(-sx * 0.03, -0.075, 0.005).applyQuaternion(this.hq[side]);
+      } else o.position.set(sx * 0.252 - h.x, -0.505 - h.y, -0.022 - h.z);
+      o.quaternion.copy(this.hq[side]).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI / 2, 0, 0)));
+      this.b['hand.' + side].add(o);
+      this.grip[side] = o;
+    }
+    this.applyPose(this.pose);
+    return this;
+  }
+
+  /** Makes the materials for the body mesh. */
+  async dress() {
     const [face, fur] = await Promise.all([loadTex(base + 'faces/classic.png'), loadTex(base + 'assets/tex/lightfur.png')]);
     this.fur = fur;
     const M = (o) => new THREE.MeshLambertMaterial(o);
     this.faceMat = M({ map: face });
     this.chestMat = M({ map: fur });
     this.bodyMat = M({ map: fur, color: 0xffffff });
-    this.mesh = new THREE.SkinnedMesh(geo, [this.faceMat, this.chestMat, this.bodyMat]);
-    this.mesh.frustumCulled = false;
-    this.mesh.castShadow = this.mesh.receiveShadow = true;
-    this.root.add(this.mesh);
-    this.mesh.bind(this.skeleton, new THREE.Matrix4());
-
-    // Hand grips: item space is x right, y up, z front. In the rest pose the thumb side points forward.
-    this.grip = {};
-    for (const side of ['L', 'R']) {
-      const o = new THREE.Group();
-      const sx = side === 'L' ? 1 : -1;
-      const h = this.rest['hand.' + side].h;
-      o.position.set(sx * 0.252 - h.x, -0.505 - h.y, -0.022 - h.z);
-      o.rotation.x = Math.PI / 2;
-      this.b['hand.' + side].add(o);
-      this.grip[side] = o;
-    }
-    this.applyPose(this.pose);
-    return this;
+    return [this.faceMat, this.chestMat, this.bodyMat];
   }
 
   // ---- posing -------------------------------------------------------------
@@ -140,21 +152,22 @@ export class Gorilla {
       const qf = frame(H.clone().sub(E), n1).multiply(frame(H0.clone().sub(E0), n0).invert());
       const he = a.h;
       // d = [finger direction, palm direction] in world space; h = extra twist on top
+      const Q = this.hq[s], Qi = Q.clone().invert(), like = (q) => Q.clone().multiply(q).multiply(Qi);
       let qh = a.w ? quat(he) : qf.clone().multiply(quat(he));
       const holds = this.worn.get('hold' + s)?.item.space === 'hand';   // a hand holding something turns so the item stands upright
       const d2 = holds ? [[sx * 0.12, 0.04, 1], [-sx, 0, 0.12]] : a.d;
-      if (d2) qh = basis(d2[0], d2[1]).multiply(basis([0, -1, 0], [-sx, 0, 0]).invert()).multiply(quat(he));
+      if (d2) qh = basis(d2[0], d2[1]).multiply(basis([0, -1, 0], [-sx, 0, 0]).invert()).multiply(quat(he)).multiply(Qi);
       b['upper_arm.' + s].quaternion.copy(tq.clone().invert().multiply(qu));
       b['forearm.' + s].quaternion.copy(qu.clone().invert().multiply(qf));
       b['hand.' + s].quaternion.copy(qf.clone().invert().multiply(qh));
       const g = this.worn.has('hold' + s) && this.gripOf(s);
       const f = g ? Math.max(a.f, g) : a.f, i = g ? Math.max(a.i, g) : a.i, th = g ? Math.max(a.th, g) : a.th;
       for (const [n, c] of [['f_index', i], ['f_middle', f]]) {
-        for (const [k, m] of [['01', 62], ['02', 74], ['03', 58]]) b[`${n}_${k}_${s}`].quaternion.copy(quat([0, 0, -sx * m * c]));
+        for (const [k, m] of [['01', 62], ['02', 74], ['03', 58]]) b[`${n}_${k}_${s}`].quaternion.copy(like(quat([0, 0, -sx * m * c])));
       }
-      b['thumb_01_' + s].quaternion.copy(quat([12 * th, -sx * 38 * th, 0]));
-      b['thumb_02_' + s].quaternion.copy(quat([18 * th, -sx * 30 * th, 0]));
-      b['thumb_03_' + s].quaternion.copy(quat([14 * th, -sx * 22 * th, 0]));
+      b['thumb_01_' + s].quaternion.copy(like(quat([12 * th, -sx * 38 * th, 0])));
+      b['thumb_02_' + s].quaternion.copy(like(quat([18 * th, -sx * 30 * th, 0])));
+      b['thumb_03_' + s].quaternion.copy(like(quat([14 * th, -sx * 22 * th, 0])));
       const tuck = BOOTS.test(this.worn.get('hands')?.id || '') ? 0.3 : 1;   // tuck fingers inside hand boots
       for (const n of ['f_index_01_', 'f_middle_01_', 'thumb_01_']) b[n + s].scale.setScalar(tuck);
       this.hand = this.hand || {}; this.hand[s] = H;
@@ -202,7 +215,7 @@ export class Gorilla {
 
   // ---- cosmetics ----------------------------------------------------------
   pack(n) {
-    if (!this.packs.has(n)) this.packs.set(n, fetch(base + `assets/packs/${n}.bin`).then((r) => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
+    if (!this.packs.has(n)) this.packs.set(n, fetch(base + this.dir + `packs/${n}.bin`).then((r) => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
       .catch((e) => { this.packs.delete(n); throw e; }));
     return this.packs.get(n);
   }
@@ -210,11 +223,14 @@ export class Gorilla {
   async material(i) {
     if (!this.mats.has(i)) this.mats.set(i, (async () => {
       const m = this.man.mats[i];
-      const o = new THREE.MeshLambertMaterial({ side: m.cull ? THREE.FrontSide : THREE.DoubleSide });
+      const o = new (m.metal ? THREE.MeshPhongMaterial : THREE.MeshLambertMaterial)({ side: m.cull ? THREE.FrontSide : THREE.DoubleSide });
       o.shadowSide = THREE.DoubleSide;
       o.color.setRGB(...m.c);
-      if (m.t) o.map = await loadTex(base + `assets/tex/${m.t}.webp`);
-      if (m.e) { o.emissiveMap = await loadTex(base + `assets/tex/${m.e}.webp`); o.emissive.set(0xffffff); }
+      if (m.t) o.map = await loadTex(base + this.dir + `tex/${m.t}.webp`);
+      if (this.dir !== 'assets/' && o.map) { o.map.magFilter = THREE.LinearFilter; o.map.needsUpdate = true; }
+      if (m.metal) { o.specular.set(0xb8a070); o.shininess = 45; o.color.multiplyScalar(1.25); }
+      if (Array.isArray(m.e)) o.emissive.setRGB(...m.e);
+      else if (m.e) { o.emissiveMap = await loadTex(base + `assets/tex/${m.e}.webp`); o.emissive.set(0xffffff); }
       if (m.mode === 'cutout') o.alphaTest = 0.5;
       if (m.mode === 'blend') { o.transparent = true; o.opacity = m.a; o.depthWrite = false; }
       return o;

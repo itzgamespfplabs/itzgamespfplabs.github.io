@@ -3,17 +3,31 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Gorilla Tag PFPs</title>
-<meta name="description" content="Fan-made maker for Gorilla Tag profile pictures and GIFs.">
+<title>ItzGame's PFP Labs</title>
+<script>
+// The address says which game to show: none (start screen), ?game=gtag or ?game=gilla.
+{ const q = new URLSearchParams(location.search).get('game'), g = q === 'gtag' || q === 'gilla' ? q : 'home'; document.documentElement.dataset.game = g; if (g !== 'home') document.title = (g === 'gilla' ? 'GILLA VR PFPs' : 'Gorilla Tag PFPs') + " - ItzGame's PFP Labs"; }
+</script>
+<meta name="description" content="Fan-made labs for making Gorilla Tag and GILLA profile pictures and GIFs.">
 <meta name="theme-color" content="#17301f">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8'><path fill='%23ffc93c' d='M1 2h6v5H1z'/><path fill='%2317301f' d='M2 1h2v1H2zM3 3h2v3H3zM2 4h4v1H2z'/></svg>">
 <link rel="preload" href="fonts/Minecraft-Regular.otf" as="font" type="font/otf" crossorigin>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<section id="home">
+  <h1>ItzGame's PFP Labs</h1>
+  <p>Pick your game and make a profile picture.</p>
+  <div class="picks">
+    <a class="pick gtag" href="?game=gtag"><img src="img/gtag.webp" alt=""><b>Gorilla Tag</b></a>
+    <a class="pick gilla" href="?game=gilla"><img src="gilla-local/thumbs/card.webp" alt=""><b>GILLA VR</b></a>
+  </div>
+  <p class="small">Fan-made. Not affiliated with or approved by Another Axiom or GILLA.</p>
+</section>
 <header>
-  <h1>Gorilla Tag PFPs</h1>
+  <h1 id="title">Gorilla Tag PFPs</h1>
   <div class="tools">
+    <a class="key small" href="./">Change game</a>
     <button class="key small" id="undo" title="Undo (Ctrl+Z)">Undo</button>
     <button class="key small" id="reset">Start over</button>
     <button class="key small" id="mute" aria-pressed="false">Sound on</button>
@@ -45,10 +59,11 @@
     <div class="body" id="body" role="tabpanel" tabindex="-1"></div>
   </section>
 </main>
-<footer>Fan-made. Not affiliated with or endorsed by Another Axiom. Click sounds by <a href="https://kenney.nl/assets/interface-sounds" target="_blank" rel="noopener">Kenney</a> (CC0).</footer>
+<footer><span class="for-gtag">Fan-made. Not affiliated with or endorsed by Another Axiom.</span><span class="for-gilla">Fan-made and unofficial. Not affiliated with or approved by <a href="https://gillavr.com" target="_blank" rel="noopener">GILLA</a>. GILLA and its monkey &copy; 2026 Content Media LLC. Places from <a href="https://polyhaven.com" target="_blank" rel="noopener">Poly Haven</a> (CC0).</span> Click sounds by <a href="https://kenney.nl/assets/interface-sounds" target="_blank" rel="noopener">Kenney</a> (CC0).</footer>
 <dialog id="saver">
   <h2>Save picture</h2>
   <canvas id="shot" width="320" height="320"></canvas>
+  <div class="row" id="bare"></div>
   <div class="row" id="sizes"></div>
   <div class="row"><button class="key go" id="dl">Download PNG</button><button class="key" id="copy">Copy</button><button class="key" id="shut">Close</button></div>
   <p id="saymsg" role="status"></p>
@@ -57,6 +72,7 @@
   <h2>Save GIF</h2>
   <img id="gout" alt="Your finished GIF" hidden>
   <progress id="gbar" max="1" value="0" hidden></progress>
+  <div class="row" id="gbare"></div>
   <div class="row" id="gsizes"></div>
   <div class="row" id="gfps"></div>
   <div class="row"><button class="key go" id="gmake">Make GIF</button><button class="key go" id="gdl" hidden>Download</button><button class="key" id="gshut">Close</button></div>
@@ -65,8 +81,15 @@
 <div id="toast" role="status" aria-live="polite"></div>
 <input type="file" id="file" accept="image/*" hidden>
 <script>
-if (location.protocol === 'file:') document.querySelector('#load span').innerHTML = 'Almost there!<br><br>Close this tab and double-click<br>"Start Gorilla Tag PFPs"<br>in the folder above this one.';
+if (document.documentElement.dataset.game === 'gilla') { document.querySelector('#title').textContent = 'GILLA VR PFPs'; document.querySelector('meta[name=theme-color]').content = '#0c0e12'; }
+if (location.protocol === 'file:') document.querySelector('#load span').innerHTML = 'Almost there!<br><br>Close this tab and double-click<br>"Start PFP Labs"<br>in the folder above this one.';
 </script>
-<script type="module" src="js/app.js"></script>
+<script type="module">
+if (document.documentElement.dataset.game !== 'home') import('./js/app.js');
+else {   // the Gilla files are only on some copies of the site
+  const ok = await fetch('gilla-local/manifest.json', { method: 'HEAD' }).then((r) => r.ok, () => false), a = document.querySelector('.pick.gilla');
+  if (!ok) { a.removeAttribute('href'); a.classList.add('off'); a.querySelector('b').textContent = 'GILLA VR - coming soon'; a.querySelector('img').src = 'bg/gilla/redhall.webp'; }
+}
+</script>
 </body>
 </html>
