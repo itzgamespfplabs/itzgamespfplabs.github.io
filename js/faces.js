@@ -1,0 +1,20 @@
+// Extra Gorilla Tag faces: file name in faces/, label.
+export const MORE_FACES = [
+  ['x_ogface', 'OG face'], ['x_mumbling', 'Mumbling'], ['x_talkingwithwatermark', 'Talking'], ['x_sad', 'Down'], ['x_screaming', 'Screaming'],
+  ['x_normal', 'Normal'], ['x_grin', 'Grin'], ['x_slightgrin', 'Slight grin'], ['x_aasmile', 'Big smile'], ['x_smiley', 'Smiley'],
+  ['x_veryhappy', 'Very happy'], ['x_overjoyed', 'Overjoyed'], ['x_happyeyes', 'Happy eyes'], ['x_uncertainlaugh', 'Nervous laugh'], ['x_sun', 'Sunny'],
+  ['x_animef', 'Anime'], ['x_kawaiichibi', 'Kawaii'], ['x_sillyexcited', 'Excited'], ['x_zany', 'Zany'], ['x_sillyrightlook', 'Silly look'],
+  ['x_nerdteeth', 'Nerd'], ['x_nerdteethcheeks', 'Nerd cheeks'], ['x_gigachadmew', 'Gigachad mewing'], ['x_gigachadsmile', 'Gigachad smile'], ['x_moyai', 'Moyai'],
+  ['x_roblox', 'Crying loud'], ['x_lockedin', 'Locked in'], ['x_working', 'Working'], ['x_highaf', 'Spaced out'], ['x_gullible', 'Gullible'],
+  ['x_stupid', 'Clueless'], ['x_incredible', 'Incredible'], ['x_melt', 'Melting'], ['x_pixel', 'Pixel'], ['x_skeptic', 'Unsure'],
+  ['x_skeptical', 'Skeptical'], ['x_neutralnegative', 'Unimpressed'], ['x_frown', 'Frown'], ['x_nervous', 'Nervous'], ['x_worried', 'Very worried'],
+  ['x_mortified', 'Mortified'], ['x_scared', 'Scared'], ['x_surprise', 'Surprise'], ['x_surprisedprobably', 'Gasp'], ['x_shocked', 'Shocked'],
+  ['x_shockedteeth', 'Shocked teeth'], ['x_reallyshocked', 'Really shocked'], ['x_smallpupilsshockedleftteeth', 'Tiny eyes left'], ['x_smallpupilsshockedrightteeth', 'Tiny eyes right'], ['x_thousandyardstare', 'Thousand yard stare'],
+  ['x_hollow', 'Hollow'], ['x_eyesleftshocked', 'Left, shocked'], ['x_eyesleftsmile', 'Left, smiling'], ['x_eyesright', 'Eyes right'], ['x_eyesrightshocked', 'Right, shocked'],
+  ['x_eyesrightshockedteeth', 'Right, teeth'], ['x_eyesrightsmile', 'Right, smiling'], ['x_rollingeyes', 'Eye roll'], ['x_mouthopenboth', 'Open, both teeth'], ['x_mouthopenupperteeth', 'Open, top teeth'],
+  ['x_mouthopenlowerteeth', 'Open, low teeth'], ['x_mouthopenpupilsdilatedboth', 'Tiny pupils, both'], ['x_mouthopenpupilsdilatedbottom', 'Tiny pupils, low'], ['x_sad2', 'Sad eyes'], ['x_sadtear', 'Tear'],
+  ['x_tired', 'Sleepy'], ['x_tiredfrown', 'Tired frown'], ['x_tiredsmile', 'Tired smile'], ['x_sleepinglashes', 'Asleep, lashes'], ['x_sleepingnolashes', 'Asleep'],
+  ['x_oldoverwork', 'Overworked'], ['x_mad', 'Mad'], ['x_whiteeyes', 'White eyes'], ['x_redeyesnoemit', 'Red eyes'], ['x_pbbv', 'Red glow'],
+  ['x_fafa', 'Fafa'], ['x_notgorilla', 'Not a gorilla'], ['x_addyourown', 'Blank'], ['x_swearing', 'Swearing'], ['x_mlg', 'MLG'],
+  ['x_ominous', 'Ominous'], ['x_mixed1', 'Mixed up 1'], ['x_mixed2', 'Mixed up 2'], ['x_mixed3', 'Mixed up 3'], ['x_mixed4', 'Mixed up 4'],
+];

@@ -2,6 +2,7 @@ import { Gorilla, THREE, makeLights, clonePose } from './engine.js';
 import * as gtPoses from './poses.js';
 import * as gtAnims from './anims.js';
 import * as gilla from './gilla.js';
+import { MORE_FACES } from './faces.js';
 import { PARTS, KITS, EXTRA_COLOUR, paint } from './makeup.js';
 import { LOOKS, shade } from './shaders.js';
 
@@ -49,11 +50,12 @@ function play(n, vol = 0.5) {
 }
 
 // ---------------------------------------------------------------- data
-const FACES = GILLA ? gilla.FACES : [['classic', 'Classic'], ['happy', 'Happy'], ['laughing', 'Laughing'], ['starry', 'Starry eyes'], ['smug', 'Smug'], ['goofy', 'Goofy'], ['silly', 'Silly'], ['bored', 'Bored'], ['tired', 'Tired'], ['serious', 'Serious'], ['sideeye', 'Side eye'], ['worried', 'Worried'], ['sad', 'Sad'], ['dizzy', 'Dizzy'], ['angry', 'Angry'], ['grumpy', 'Grumpy'], ['blocky', 'Blocky'], ['simple', 'Simple'], ['glow', 'Glowing']];
+const FACES = GILLA ? gilla.FACES : [['classic', 'Classic'], ['happy', 'Happy'], ['laughing', 'Laughing'], ['starry', 'Starry eyes'], ['smug', 'Smug'], ['goofy', 'Goofy'], ['silly', 'Silly'], ['bored', 'Bored'], ['tired', 'Tired'], ['serious', 'Serious'], ['sideeye', 'Side eye'], ['worried', 'Worried'], ['sad', 'Sad'], ['dizzy', 'Dizzy'], ['angry', 'Angry'], ['grumpy', 'Grumpy'], ['blocky', 'Blocky'], ['simple', 'Simple'], ['glow', 'Glowing'], ...MORE_FACES];
+const FIRST_FACES = 19; let allFaces = false;
 const BGS = GILLA ? [['gilla/storeroom', 'Storeroom'], ['gilla/redhall', 'Red hall'], ['gilla/mines', 'Blue mines'], ['gilla/caves', 'Purple caves'], ['gilla/vault', 'Vault'], ['gilla/lockers', 'Lockers'], ['gilla/tunnel', 'Long tunnel'], ['gilla/boiler', 'Boiler room'], ['gilla/metro', 'Platform'], ['gilla/carpark', 'Car park'], ['gilla/yellow', 'Yellow room'], ['gilla/rotten', 'Rotten room'], ['gilla/burnt', 'Burnt room'], ['gilla/night', 'Night camp']] : [['hill', 'Hill'], ['forest', 'Forest'], ['rocks', 'Rocks'], ['cloudhill', 'Cloud hill'], ['mountain', 'Mountain'], ['meadow', 'Meadow'], ['stump', 'Stump'], ['sky', 'Sky'], ['bigsky', 'Big sky'], ['blockclouds', 'Block clouds'], ['blocksky', 'Block sky'], ['galaxy', 'Galaxy']];
 const COLOURS = [['900', 'Red'], ['940', 'Orange'], ['990', 'Yellow'], ['090', 'Green'], ['020', 'Dark green'], ['199', 'Teal'], ['059', 'Sky blue'], ['009', 'Blue'], ['409', 'Purple'], ['919', 'Pink'], ['743', 'Salmon'], ['420', 'Brown'], ['999', 'White'], ['444', 'Grey'], ['000', 'Black']];
 const FILLS = GILLA ? [['#3a4150', '#0b0d12'], ['#b3121d', '#1a0406'], ['#58d043', '#0d2a12'], ['#19b7e6', '#04141f'], ['#a13be0', '#14041f'], ['#ffc21a', '#3a2600'], ['#e9edf2', '#8a92a0'], ['#ffffff', '#ffffff'], ['#000000', '#000000']] : [['#ffc93c', '#ff7a3c'], ['#5ec8ff', '#2f6bff'], ['#8be36b', '#1f7a4d'], ['#ff8fc7', '#8b4dff'], ['#f3f1dc', '#c9bd94'], ['#454b63', '#12141f'], ['#ff5a4d', '#7a1030'], ['#ffffff', '#ffffff'], ['#000000', '#000000']];
-const SLOTS = GILLA ? [['hat', 'Hats', 'hat'], ['face', 'Face', 'face'], ['neck', 'Neck', 'neck'], ['body', 'Suits', 'body'], ['badge', 'Badges', 'badge'], ['back', 'Back', 'back'], ['bottom', 'Bottom', 'bottom'], ['holdR', 'Right hand', 'hold'], ['holdL', 'Left hand', 'hold'], ['tag', 'Name tag', 'tag']] : [['hat', 'Hats', 'hat'], ['face', 'Face', 'face'], ['neck', 'Neck', 'neck'], ['body', 'Shirts', 'body'], ['badge', 'Badges', 'badge'], ['back', 'Back', 'back'], ['hands', 'Gloves', 'hands'], ['holdR', 'Right hand', 'hold'], ['holdL', 'Left hand', 'hold'], ['chest', 'Big gear', 'hold']];
+const SLOTS = GILLA ? [['hat', 'Hats', 'hat'], ['face', 'Face', 'face'], ['neck', 'Neck', 'neck'], ['body', 'Suits', 'body'], ['badge', 'Badges', 'badge'], ['back', 'Back', 'back'], ['bottom', 'Bottom', 'bottom'], ['holdR', 'Right hand', 'hold'], ['holdL', 'Left hand', 'hold'], ['tag', 'Name tag', 'tag']] : [['hat', 'Hats', 'hat'], ['face', 'Face', 'face'], ['neck', 'Neck', 'neck'], ['body', 'Shirts', 'body'], ['badge', 'Badges', 'badge'], ['back', 'Back', 'back'], ['bottom', 'Pants', 'bottom'], ['hands', 'Gloves', 'hands'], ['holdR', 'Right hand', 'hold'], ['holdL', 'Left hand', 'hold'], ['chest', 'Big gear', 'hold']];
 // Gilla name tags: id, words, bright colour, pale colour, where the fade starts (0 pale, 0.5 bright), how many fades fit the word. The game fades between the two along the word.
 const RANKS = [['owner', 'OWNER', '#ff1c3c', '#ffb3bd', 0.5], ['mod', 'MODERATOR', '#00f59b', '#b4ffe2'], ['creator', 'CONTENT CREATOR', '#ff2bbd', '#ffb8ea'], ['vip', 'VIP', '#ffc61a', '#fff4cc', 0, 0.5], ['og', 'OG', '#ff8a1c', '#ffddb0', 0, 0.5]];
 const TABS = [['colour', 'Colour'], ['face', 'Face'], ['wear', 'Wear'], ['pose', 'Pose'], ['animate', 'Animate'], ['shaders', 'Shaders'], ['scene', 'Scene']];
@@ -451,17 +453,23 @@ const PANELS = {
       el('div', { className: 'pots' }, ...p.colours.map((c) => live2(el('button', { type: 'button', className: 'pot', style: `--c:${c}`, 'aria-label': `${p.name} colour ${c}`, onclick: () => wear(S.makeup[p.id]?.[0] || p.kinds[0][0], c) }), () => S.makeup[p.id]?.[1] === c)), custom)];
     };
     const mo = (label, k, min) => slider(label, min, 1, 0.05, () => S.mo[k], (v) => { S.mo[k] = v; S.face = 'custom'; refresh(); }, (v) => Math.round(v * 100));
+    const more = el('button', { type: 'button', className: 'key small', onclick: () => { allFaces = !allFaces; play('click'); refresh(); } });
+    const name = () => { more.textContent = allFaces ? 'Show fewer faces' : `Show all ${FACES.length} faces`; }; hooks.push(name); name();
     const top = GILLA ? [
       el('h3', {}, 'Face'), el('div', { className: 'grid' }, ...FACES.map(([f, n, m], i) => tile(strip('faces', i, FACES.length), n, () => S.face === f, () => { mark(); S.face = f; S.mo = { ...m }; play('click'); dirty = true; bump(0.7); refresh(); }))),
       el('h3', {}, 'Eyes'), el('div', { className: 'sub' }, ...[[null, 'Match fur'], ...gilla.EYES].map(([e, n]) => live2(el('button', { type: 'button', onclick: () => { mark(); S.eye = e; play('click'); refresh(); putFace().catch(fail); } }, n), () => S.eye === e))),
       el('h3', {}, 'Make your own face'), mo('Open mouth', 'm', 0), mo('Scream', 's', 0), mo('Bulge eyes', 'b', 0), mo('Look sideways', 'x', -1), mo('Look up / down', 'y', -1), mo('Cross eyes', 'c', -1),
     ] : [
-      el('h3', {}, 'Face'), el('div', { className: 'grid' }, ...FACES.map(([f, n]) => tile(el('img', { src: `faces/${f}.png`, className: 'px', alt: '', loading: 'lazy' }), n, () => S.face === f, async () => {
-        mark(); S.face = f; play('click'); refresh(); try { await putFace(); bump(0.7); } catch { fail(); }
-      }))),
+      el('h3', {}, 'Face'), el('div', { className: 'grid' }, ...FACES.map(([f, n], i) => {
+        const t = tile(el('img', { src: `faces/${f}.png`, className: 'px', alt: '', loading: 'lazy' }), n, () => S.face === f, async () => {
+          mark(); S.face = f; play('click'); refresh(); try { await putFace(); bump(0.7); } catch { fail(); }
+        });
+        if (i >= FIRST_FACES) { const show = () => { t.style.display = allFaces || S.face === f ? '' : 'none'; }; hooks.push(show); show(); }
+        return t;
+      })), el('div', { className: 'row' }, more),
     ];
     return [...top,
-      el('h3', {}, 'Mood mark'), el('div', { className: 'row' }, ...[[null, 'None'], ['anger', 'Angry'], ['puzzled', 'Puzzled']].map(([f, n]) => live2(key(n, () => { mark(); S.fx = f; play('click'); refresh(); setFx(f).catch(fail); }), () => S.fx === f))),
+      el('h3', {}, 'Mood mark'), el('div', { className: 'row' }, ...[[null, 'None'], ...(GILLA ? [['anger', 'Angry']] : [['vein', 'Angry'], ['anger', 'Shouting']]), ['puzzled', 'Puzzled']].map(([f, n]) => live2(key(n, () => { mark(); S.fx = f; play('click'); refresh(); setFx(f).catch(fail); }), () => S.fx === f))),
       el('h3', {}, 'Makeup'), el('div', { className: 'row' }, ...KITS.map(([n, k]) => key(n, () => { mark(); S.makeup = copy(k); doll('equip2'); bump(0.6); }, 'small')), key('Wash off', () => { if (!Object.keys(S.makeup).length) return play('error'); mark(); S.makeup = {}; doll('remove'); }, 'small')),
       ...PARTS.flatMap(part),
     ];

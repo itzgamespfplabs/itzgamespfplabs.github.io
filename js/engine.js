@@ -17,7 +17,7 @@ function basis(f, p) {
   return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, new THREE.Vector3().crossVectors(x, y)));
 }
 
-const BOOTS = /HAND_BOOTS|ShoesHiTop/;
+const BOOTS = /HAND_BOOTS|ShoesHiTop|DinoFeet/;
 const texCache = new Map();
 export function loadTex(url, repeat = true) {
   if (!texCache.has(url)) texCache.set(url, new THREE.TextureLoader().loadAsync(url).then((t) => {
