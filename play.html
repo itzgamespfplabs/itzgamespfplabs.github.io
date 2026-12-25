@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en" data-on="menu">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Gorilla Tag: PFP Labs Edition - ItzGame's PFP Labs</title>
+<meta name="description" content="Climb, bounce and swing through the forest in a fast game of tag.">
+<meta name="theme-color" content="#17301f">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8'><path fill='%23ffc93c' d='M1 1h2v1h2V1h2v5H6v1H2V6H1z'/><path fill='%232b2447' d='M1 3h6v2H1z'/><path fill='%23fff6d8' d='M2 3h1v1H2zM5 3h1v1H5z'/></svg>">
+<link rel="preload" href="fonts/Minecraft-Regular.otf" as="font" type="font/otf" crossorigin>
+<link rel="stylesheet" href="play.css">
+</head>
+<body>
+<section id="menu" aria-label="Game menu">
+  <header><h1>Gorilla Tag: PFP Labs Edition</h1><a id="home" class="key small" href="./">Back to PFP Labs</a></header>
+  <div class="layout">
+    <div class="stage">
+      <div id="preview"><canvas id="game" aria-label="Gorilla Tag: PFP Labs Edition game view"></canvas></div>
+      <div class="caption"><span id="current"></span><a class="key small" id="editor" href="./?game=gtag">Open editor</a></div>
+    </div>
+    <div class="panel">
+      <nav class="tabs"><button data-pane="online" aria-pressed="true">Online</button><button data-pane="private">Private room</button><button data-pane="wardrobe">Characters</button></nav>
+      <div class="card">
+        <div id="identity"><label class="lab" for="name">Your name</label>
+        <input id="name" maxlength="12" autocomplete="off" spellcheck="false" placeholder="Type a name"></div>
+        <p id="msg" role="status"></p>
+        <div id="online">
+          <button class="key go" id="quick">Play online</button>
+          <p class="none">Play tag with two players or infection with three to ten.</p>
+          <h2>Join friends</h2>
+          <div class="go-row"><input id="code" maxlength="6" autocomplete="off" spellcheck="false" placeholder="Room code" aria-label="Room code"><button class="key" id="join">Join</button></div>
+        </div>
+        <div id="private" hidden>
+          <h2>Host a private room</h2>
+          <p class="none">Share the room code with friends after you join.</p>
+          <label class="lab"><input type="checkbox" id="easy"> Easier timing for everyone (+50%)</label>
+          <button class="key go" id="make">Create room</button>
+        </div>
+        <div id="wardrobe" hidden>
+          <h2>My characters</h2><div id="mychars"></div>
+          <a class="key small" href="./?game=gtag">Gorilla editor</a> <a class="key small" href="./?game=gilla">GILLA editor</a>
+        </div>
+        <p id="soon" class="none" hidden>Online play is unavailable.</p>
+      </div>
+    </div>
+  </div>
+</section>
+<div id="hud">
+  <div id="info"><b id="mode"></b><span id="goal"></span></div>
+  <p id="roster-text" class="sr-only" aria-label="Room players"></p>
+  <ul id="feed" aria-live="polite"></ul>
+  <div id="banner" role="status"></div>
+  <div id="grip"><i></i></div><div id="tip"></div>
+  <div id="wheel" role="menu" aria-label="Emotes" hidden><b>Emotes</b></div>
+  <div id="chat"><div id="chatlog" role="log" aria-live="polite" aria-label="Chat"></div><input id="say" maxlength="80" autocomplete="off" spellcheck="false" placeholder="Say something" aria-label="Chat message"></div>
+  <div id="boss" role="dialog" aria-label="Owner menu" hidden><header><b>Owner menu</b><button class="key small" id="bossclose">Close</button></header><label class="flyer"><input type="checkbox" id="soar"> Fly</label><div id="crowd"></div></div>
+  <div class="corner"><button class="key small" id="bossopen" hidden>Owner menu</button><button class="key small" id="mute">Sound on</button><button class="key small" id="leave">Leave</button></div>
+  <div id="stick"><i></i></div><button id="jump">Jump / Tap</button><button id="juke">Juke</button><button id="emote">Emote</button><button id="camera">View</button><button id="talk">Chat</button>
+</div>
+<div id="frost"></div>
+<div id="pause" hidden><div><h2>Paused</h2><p>The game keeps going around you.</p><button class="key go" id="back">Keep playing</button><details id="intro"><summary class="key">Introduction</summary><div class="intro-guide"><p><b>WASD</b> move <b>Shift</b> run <b>Mouse</b> look <b>Space</b> jump</p><p>Keep a wall at your side and tap <b>Space</b> to push up with that hand. Tap again as each ring closes, or just hold <b>Space</b> to keep climbing. Good timing climbs faster.</p><p>Look up to climb faster along a wall, look down to run along it. Steer away to bounce. Hug a trunk to pinch climb. In corners and double walls, each tap jumps to the other wall.</p><p>Branches: point the camera at a branch. A green ring shows where you will go. Red means it is out of reach. Tap <b>Space</b> to fly there. Holding <b>Space</b> chains them for you.</p><p>Jukes: <b>Z</b> slide <b>Q</b> <b>E</b> sidestep <b>G</b> fake-out <b>X</b> step back <b>V</b> spin</p><p><b>C</b> camera <b>F</b> emotes <b>T</b> chat <b>R</b> reset <b>Esc</b> unlock mouse</p><p>Find the room roster on the green board by the snowy shelter.</p></div></details><button class="key" id="leave2">Leave</button></div></div>
+<div id="load"><span>Loading the forest...</span></div>
+<script type="module">
+const f = ['play.css','js/engine.js','js/gilla.js','js/makeup.js','js/poses.js','js/anims.js','lib/GLTFLoader.js', ...['game', 'scene', 'bandit', 'body', 'world', 'room', 'motion', 'names', 'net', 'sound', 'board'].map((n) => `js/play/${n}.js`)];
+await Promise.race([Promise.allSettled(f.map((u) => fetch(u, { cache: 'no-cache' }).then((r) => r.arrayBuffer()))), new Promise((ok) => setTimeout(ok, 4000))]);
+import('./js/play/game.js').catch((e) => { document.querySelector('#load span').textContent = 'The game could not start in this browser.'; console.error(e); });
+</script>
+</body>
+</html>

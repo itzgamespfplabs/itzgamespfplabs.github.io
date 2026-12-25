@@ -807,3 +807,47 @@ $('#gifer').addEventListener('close', () => { if ($('#gifer').open) return; job+
   await apply(); draw(); startAnim(); bump(1.4); $('#load').classList.add('gone');
   requestAnimationFrame(tickFrame);
 })();
+
+const libraryKey=GILLA?'gl-chars':'cc-chars';
+const library=$('#library'),statusLine=$('#libraryStatus');
+function entries(){
+  const list=JSON.parse(localStorage.getItem(libraryKey)||'[]');
+  if(!Array.isArray(list))throw Error('Invalid character list');
+  return list;
+}
+function listCharacters(){
+  try{
+    const list=entries();
+    statusLine.textContent=list.length?'Select a name to load a design.':'Save your current design here.';
+    $('#characterList').replaceChildren(...list.map(c=>el('div',{},
+      el('img',{src:c.shot,alt:''}),
+      key(c.name,async()=>{
+        mark();S=valid(copy(c.s));lastKey='';persist();show(tab);library.close();await apply();bump(.5);
+      }),
+      key('Play',()=>{
+        localStorage.setItem('bb-character',c.id);
+        location.href='play.html?from='+(GILLA?'gilla':'gtag');
+      }),
+      key('Delete',()=>{
+        if(!confirm('Delete '+c.name+'?'))return;
+        try{localStorage.setItem(libraryKey,JSON.stringify(entries().filter(o=>o.id!==c.id)));listCharacters()}
+        catch{statusLine.textContent='Could not delete the character.'}
+      })
+    )));
+  }catch{statusLine.textContent='Could not read the character library.'}
+}
+$('#characters').onclick=()=>{listCharacters();library.showModal()};
+$('#newCharacter').onsubmit=e=>{
+  e.preventDefault();
+  const field=$('#characterName'),name=field.value.trim();
+  if(!name)return;
+  try{
+    freeze();
+    const c=el('canvas',{width:128,height:128});
+    compose(c.getContext('2d'),128,playing()?phase:0);dirty=true;
+    const item={id:crypto.randomUUID(),name,s:copy(S),shot:c.toDataURL('image/webp',.84)};
+    localStorage.setItem(libraryKey,JSON.stringify([item,...entries()]));
+    field.value='';listCharacters();
+    statusLine.textContent=S.bg.type==='upload'?'Saved. Uploaded backgrounds are session-only.':'Saved '+name;
+  }catch{statusLine.textContent='Could not save. Check browser storage and try again.'}
+};

@@ -27,6 +27,7 @@
   <h1 id="title">Gorilla Tag PFPs</h1>
   <div class="tools">
     <a class="key small" href="./">Change game</a>
+    <button class="key small" id="characters">My characters</button>
     <button class="key small" id="undo" title="Undo (Ctrl+Z)">Undo</button>
     <button class="key small" id="reset">Start over</button>
     <button class="key small" id="mute" aria-pressed="false">Sound on</button>
@@ -59,6 +60,13 @@
   </section>
 </main>
 <footer><span class="for-gtag">Fan-made. Not affiliated with or endorsed by Another Axiom.</span><span class="for-gilla">Fan-made and unofficial. Not affiliated with or approved by <a href="https://gillavr.com" target="_blank" rel="noopener">GILLA</a>. GILLA and its monkey &copy; 2026 Content Media LLC. Places from <a href="https://polyhaven.com" target="_blank" rel="noopener">Poly Haven</a> (CC0).</span> Click sounds by <a href="https://kenney.nl/assets/interface-sounds" target="_blank" rel="noopener">Kenney</a> (CC0).</footer>
+<dialog id="library">
+  <h2>My characters</h2>
+  <form id="newCharacter"><input id="characterName" required maxlength="24" placeholder="Character name" aria-label="Character name"><button class="key go">Save character</button></form>
+  <p id="libraryStatus" role="status"></p>
+  <div id="characterList"></div>
+  <form method="dialog"><button class="key">Done</button></form>
+</dialog>
 <dialog id="saver">
   <h2>Save picture</h2>
   <canvas id="shot" width="320" height="320"></canvas>
@@ -91,6 +99,28 @@ if (game !== 'home') {
   await latest(['style.css', ...['app', 'engine', 'poses', 'anims', 'gilla', 'faces', 'makeup', 'shaders', 'gif'].map((f) => `js/${f}.js`), dir + 'manifest.json', ...sheets.map((f) => `${dir}thumbs/${f}.webp`)]);
   import('./js/app.js');
 } else {
+  const quiet=()=>localStorage.getItem('cc-mute')==='1';
+  const LOUD=.2,FADE=700;
+  let current=null,blocked=false,fade=0;
+  const start=clip=>{
+    current=clip;
+    if(quiet())return;
+    clip.currentTime=0;clip.volume=0;
+    clearInterval(fade);
+    const from=performance.now();
+    fade=setInterval(()=>{const k=Math.min(1,(performance.now()-from)/FADE);clip.volume=LOUD*k;if(k===1)clearInterval(fade)},30);
+    clip.play().then(()=>{blocked=false;if(current!==clip)clip.pause()},e=>{if(e.name==='NotAllowedError')blocked=true});
+  };
+  const stop=clip=>{clip.pause();if(current===clip)current=null};
+  for(const name of ['gtag','gilla']){
+    const card=document.querySelector('.pick.'+name),clip=new Audio('audio/'+name+'.mp3');
+    clip.preload='auto';
+    card.addEventListener('pointerenter',()=>start(clip));
+    card.addEventListener('pointerleave',()=>stop(clip));
+    card.addEventListener('focus',()=>{if(card.matches(':focus-visible'))start(clip)});
+    card.addEventListener('blur',()=>stop(clip));
+  }
+  addEventListener('pointerup',()=>{if(blocked){blocked=false;if(current)start(current)}});
   const ok = await fetch('gilla-local/manifest.json', { method: 'HEAD' }).then((r) => r.ok, () => false), a = document.querySelector('.pick.gilla');
   if (!ok) { a.removeAttribute('href'); a.classList.add('off'); a.querySelector('b').textContent = 'GILLA VR - coming soon'; a.querySelector('img').src = 'bg/gilla/redhall.webp'; }
 }
