@@ -121,7 +121,6 @@ img{-webkit-user-drag:none}
 
 a.key{display:inline-flex;align-items:center;text-decoration:none}
 [data-game=home] :is(header,main,footer),[data-game=gtag] :is(#home,.for-gilla),[data-game=gilla] :is(#home,.for-gtag){display:none}
-/* Gilla: hazard tape round the picture, cold light behind the page */
 [data-game=gilla] body{background:radial-gradient(90% 60% at 50% -10%,#2b303b,transparent),var(--leaf)}
 [data-game=gilla] .frame{border-color:transparent;background:repeating-conic-gradient(var(--check1) 0 25%,var(--check2) 0 50%) 0 0/28px 28px padding-box,repeating-linear-gradient(-45deg,#f0b90f 0 18px,#15171b 0 36px) border-box}
 [data-game=gilla] :is(.key,.tile,.panel .body,.sub button,.lanes){border-radius:3px}
@@ -130,7 +129,6 @@ a.key{display:inline-flex;align-items:center;text-decoration:none}
 [data-game=gilla] .under .key,[data-game=gilla] .key{letter-spacing:.01em}
 [data-game=gilla] .key{font-size:16px}[data-game=gilla] .key.small,[data-game=gilla] .under .key,[data-game=gilla] .sub button{font-size:15px}
 [data-game=gilla] .tabs button{font-size:clamp(12px,1.02vw,18px)}
-/* start screen */
 [data-game=home]{--leaf:#14161c;--ink:#f4f2ea;--dim:#aeb2be;--sun:#ffc93c}
 #home{flex:1;display:grid;grid-template-rows:auto auto 1fr auto;gap:10px;padding:min(5vh,44px) 24px 18px;text-align:center;max-width:1500px;width:100%;margin:0 auto}
 #home h1{font-size:clamp(30px,5vw,62px);color:var(--ink)}

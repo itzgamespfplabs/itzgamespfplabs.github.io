@@ -6,7 +6,6 @@ import { MORE_FACES } from './faces.js';
 import { PARTS, KITS, EXTRA_COLOUR, paint } from './makeup.js';
 import { LOOKS, shade } from './shaders.js';
 
-// Which game this page is for. Both share the editor; the monkey, looks, places and theme differ.
 const GILLA = document.documentElement.dataset.game === 'gilla';
 const { POSES } = GILLA ? gilla : gtPoses, { ANIMS, sample } = GILLA ? gilla : gtAnims;
 const animOf = (id) => ANIMS.find((a) => a.id === id);
@@ -29,7 +28,6 @@ const pick = (a) => a[Math.floor(Math.random() * a.length)];
 const copy = (o) => JSON.parse(JSON.stringify(o));
 const still = matchMedia('(prefers-reduced-motion: reduce)');
 
-// ---------------------------------------------------------------- sound
 const SFX = ['click', 'click2', 'tab', 'equip', 'equip2', 'remove', 'open', 'save', 'error', 'tick', 'whoosh', 'roll'];
 let ac, muted = localStorage.getItem('cc-mute') === '1';
 const buffers = {};
@@ -49,14 +47,12 @@ function play(n, vol = 0.5) {
   s.connect(g).connect(ac.destination); s.start();
 }
 
-// ---------------------------------------------------------------- data
 const FACES = GILLA ? gilla.FACES : [['classic', 'Classic'], ['happy', 'Happy'], ['laughing', 'Laughing'], ['starry', 'Starry eyes'], ['smug', 'Smug'], ['goofy', 'Goofy'], ['silly', 'Silly'], ['bored', 'Bored'], ['tired', 'Tired'], ['serious', 'Serious'], ['sideeye', 'Side eye'], ['worried', 'Worried'], ['sad', 'Sad'], ['dizzy', 'Dizzy'], ['angry', 'Angry'], ['grumpy', 'Grumpy'], ['blocky', 'Blocky'], ['simple', 'Simple'], ['glow', 'Glowing'], ...MORE_FACES];
 const FIRST_FACES = 19; let allFaces = false;
 const BGS = GILLA ? [['gilla/storeroom', 'Storeroom'], ['gilla/redhall', 'Red hall'], ['gilla/mines', 'Blue mines'], ['gilla/caves', 'Purple caves'], ['gilla/vault', 'Vault'], ['gilla/lockers', 'Lockers'], ['gilla/tunnel', 'Long tunnel'], ['gilla/boiler', 'Boiler room'], ['gilla/metro', 'Platform'], ['gilla/carpark', 'Car park'], ['gilla/yellow', 'Yellow room'], ['gilla/rotten', 'Rotten room'], ['gilla/burnt', 'Burnt room'], ['gilla/night', 'Night camp']] : [['hill', 'Hill'], ['forest', 'Forest'], ['rocks', 'Rocks'], ['cloudhill', 'Cloud hill'], ['mountain', 'Mountain'], ['meadow', 'Meadow'], ['stump', 'Stump'], ['sky', 'Sky'], ['bigsky', 'Big sky'], ['blockclouds', 'Block clouds'], ['blocksky', 'Block sky'], ['galaxy', 'Galaxy']];
 const COLOURS = [['900', 'Red'], ['940', 'Orange'], ['990', 'Yellow'], ['090', 'Green'], ['020', 'Dark green'], ['199', 'Teal'], ['059', 'Sky blue'], ['009', 'Blue'], ['409', 'Purple'], ['919', 'Pink'], ['743', 'Salmon'], ['420', 'Brown'], ['999', 'White'], ['444', 'Grey'], ['000', 'Black']];
 const FILLS = GILLA ? [['#3a4150', '#0b0d12'], ['#b3121d', '#1a0406'], ['#58d043', '#0d2a12'], ['#19b7e6', '#04141f'], ['#a13be0', '#14041f'], ['#ffc21a', '#3a2600'], ['#e9edf2', '#8a92a0'], ['#ffffff', '#ffffff'], ['#000000', '#000000']] : [['#ffc93c', '#ff7a3c'], ['#5ec8ff', '#2f6bff'], ['#8be36b', '#1f7a4d'], ['#ff8fc7', '#8b4dff'], ['#f3f1dc', '#c9bd94'], ['#454b63', '#12141f'], ['#ff5a4d', '#7a1030'], ['#ffffff', '#ffffff'], ['#000000', '#000000']];
 const SLOTS = GILLA ? [['hat', 'Hats', 'hat'], ['face', 'Face', 'face'], ['neck', 'Neck', 'neck'], ['body', 'Suits', 'body'], ['badge', 'Badges', 'badge'], ['back', 'Back', 'back'], ['bottom', 'Bottom', 'bottom'], ['holdR', 'Right hand', 'hold'], ['holdL', 'Left hand', 'hold'], ['tag', 'Name tag', 'tag']] : [['hat', 'Hats', 'hat'], ['face', 'Face', 'face'], ['neck', 'Neck', 'neck'], ['body', 'Shirts', 'body'], ['badge', 'Badges', 'badge'], ['back', 'Back', 'back'], ['bottom', 'Pants', 'bottom'], ['hands', 'Gloves', 'hands'], ['holdR', 'Right hand', 'hold'], ['holdL', 'Left hand', 'hold'], ['chest', 'Big gear', 'hold']];
-// Gilla name tags: id, words, bright colour, pale colour, where the fade starts (0 pale, 0.5 bright), how many fades fit the word. The game fades between the two along the word.
 const RANKS = [['owner', 'OWNER', '#ff1c3c', '#ffb3bd', 0.5], ['mod', 'MODERATOR', '#00f59b', '#b4ffe2'], ['creator', 'CONTENT CREATOR', '#ff2bbd', '#ffb8ea'], ['vip', 'VIP', '#ffc61a', '#fff4cc', 0, 0.5], ['og', 'OG', '#ff8a1c', '#ffddb0', 0, 0.5]];
 const TABS = [['colour', 'Colour'], ['face', 'Face'], ['wear', 'Wear'], ['pose', 'Pose'], ['animate', 'Animate'], ['shaders', 'Shaders'], ['scene', 'Scene']];
 
@@ -81,9 +77,8 @@ let S;
 try { S = valid(JSON.parse(localStorage.getItem(KEY))); } catch { S = copy(DEFAULT); }
 const history = [];
 let saveT;
-function persist() { clearTimeout(saveT); saveT = setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { /* storage full or blocked */ } }, 250); }
+function persist() { clearTimeout(saveT); saveT = setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {  } }, 250); }
 let lastKey = '', lastAt = 0;
-/** Remember the state before a change; the same control within a second counts as one step. */
 function mark(key = '') {
   const t = performance.now();
   if (key && key === lastKey && t - lastAt < 1000) { lastAt = t; persist(); return; }
@@ -92,13 +87,12 @@ function mark(key = '') {
   $('#undo').disabled = false; persist();
 }
 
-// ---------------------------------------------------------------- scene
 const g = GILLA ? new gilla.Gilla() : new Gorilla();
 const scene = new THREE.Scene();
 const cam3 = new THREE.PerspectiveCamera(28, 1, 0.05, 30);
 const view = $('#view'), ctx = view.getContext('2d');
 let gl;
-const spring = {};           // live, springy copies of pose + camera
+const spring = {};
 let live = null, vel = null, dirty = true, squash = 0, squashV = 0;
 const flat = (o) => [...o.torso, ...o.head, o.y || 0, ...['L', 'R'].flatMap((s) => [...o[s].t, ...(o[s].h || [0, 0, 0]), ...o[s].p, o[s].i, o[s].f, o[s].th, ...handDir(o[s], s)])];
 function handDir(a, s) { return a.d ? [...a.d[0], ...a.d[1]] : [0, -1, 0, s === 'L' ? -1 : 1, 0, 0]; }
@@ -157,7 +151,6 @@ function light(l) {
   const k = l || { sun: 0xfff4e0, sunI: 2, pos: [-0.9, 1.9, 1.7], hemi: 2.8, rim: 0.7 };
   lights.sun.color.set(k.sun); lights.sun.intensity = k.sunI; lights.sun.position.set(...k.pos); lights.hemi.intensity = k.hemi; lights.rim.intensity = k.rim;
 }
-/** Draws the whole picture: background, shadow, outline, monke, shader. p is the moment in the loop. */
 function compose(c, n, p = 0, look = lookOf(), solid = false, empty = false) {
   if (gl.domElement.width !== n) gl.setSize(n, n, false);
   light(look?.light);
@@ -195,7 +188,6 @@ async function setFx(name) {
   fxSprite.scale.setScalar(0.24); fxSprite.position.set(0.17, 0.33, 0.1); g.b.head.add(fxSprite); dirty = true;
 }
 
-// The name is a small sheet draped over the chest, or over the shirt when one is worn.
 let tagMesh = null;
 const TW = 28, TH = 6;
 function drape() {
@@ -218,15 +210,12 @@ function drape() {
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) Z.push(at((i / TW - 0.5) * w, y0 + (0.5 - j / TH) * ht));
   const col = Array.from({ length: nx }, (_, i) => { let m = -1; for (let j = 0; j < ny; j++) m = Math.max(m, Z[j * nx + i]); return m; });
   const top = Math.max(...col); for (let i = 0; i < nx; i++) if (col[i] < top - 0.09) col[i] = top - 0.09;
-  // a gentle curve that clears every bump, so the letters never bend or sink in
   const soft = col.map((_, i) => { let s = 0, k = 0; for (let e = -4; e <= 4; e++) if (col[i + e] !== undefined) { s += col[i + e]; k++; } return s / k; });
   const push = Math.max(...col.map((v, i) => v - soft[i]));
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) pos.setXYZ(j * nx + i, (i / TW - 0.5) * w - h.x, y0 + (0.5 - j / TH) * ht - h.y, soft[i] + Math.min(push, 0.03) + 0.004 - h.z);
   pos.needsUpdate = true; dirty = true;
 }
-/** A skin with its own colours. The Gilla dragon skin uses the colour code instead. */
 const fixedFur = () => S.fur && !(GILLA && S.fur === 'dragon');
-// Gilla shows the name and ranks floating over the head instead, always facing the camera.
 let plate = null, plateH = 0, plateP = 0;
 const PLATE = 0.84 / 1024, PW = 1024, PH = 320;
 const rankOn = () => { if (S.rank === 'own') { const t = S.rankText.trim(), c = S.rankColour; return t ? [t, c, '#' + [1, 3, 5].map((i) => Math.round(parseInt(c.slice(i, i + 2), 16) * 0.3 + 178).toString(16).padStart(2, '0')).join('')] : null; } const r = RANKS.find((x) => x[0] === S.rank); return r ? r.slice(1) : null; };
@@ -239,7 +228,6 @@ async function setPlate() {
   }
   paintPlate(0); plate.visible = !!plateH; plate.scale.set(PW * PLATE * S.tagSize, PH * PLATE * S.tagSize, 1); dirty = true;
 }
-/** Rank over name, same letter size. p slides the fade along the word, so it loops with a move. */
 function paintPlate(p) {
   plateP = p;
   const c = plate.material.map.image.getContext('2d'), rank = rankOn(); c.clearRect(0, 0, PW, PH); c.textAlign = 'center'; c.textBaseline = 'alphabetic';
@@ -256,9 +244,7 @@ function paintPlate(p) {
   });
   plateH = top * PLATE * S.tagSize; plate.material.map.needsUpdate = true;
 }
-/** How far the head and hat reach above the neck joint. */
 const headTop = () => Math.max(0.3, ...['hat', 'face'].map((k) => g.byId.get(S.worn[k])).filter(Boolean).map((i) => i.lo[1] + i.ex[1] - g.rest.head.h.y)) + 0.025;
-/** Moves the camera back so the tag fits without changing where the body sits in the frame. */
 function roomy(v) { if (!plate?.visible) return v; const a = plateH + headTop() - 0.3; return [v[0], v[1], v[2] + a / 2 / Math.tan(cam3.fov * Math.PI / 360), v[3], v[4] + a / 2]; }
 function placePlate(p = 0) {
   if (!plate?.visible) return;
@@ -287,7 +273,6 @@ async function setTag(text) {
 let phase = 0, mix = 1, from = null, busy = false, extra = 0;
 const playing = () => (tab !== 'pose' && animOf(S.anim)) || null;
 const moment = (a, p) => { const m = sample(a, p, S.pose, S.cam); return { v: [...flat(m.pose), ...camList(m.cam)], sq: m.sq }; };
-/** Eases from wherever the monke is now into the loop. */
 function startAnim() { phase = 0; mix = 0; from = live && live.slice(); dirty = true; }
 function fxFrame(p) { if (GILLA) { const a = playing(); g.express(a?.face ? a.face(p, S.mo) : S.mo); } if (fxSprite) fxSprite.material.map.offset.x = (playing() ? Math.floor(p * 6) % 3 : 1) / 3; }
 let prev = 0;
@@ -339,24 +324,21 @@ function placeHandles() {
   }
 }
 
-// ---------------------------------------------------------------- apply state
 const hex = (code) => '#' + [...code].map((d) => Math.round(d / 9 * 255).toString(16).padStart(2, '0')).join('');
 let toastT;
 function toast(t) { const n = $('#toast'); n.textContent = t; n.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => n.classList.remove('on'), 2600); }
 const fail = () => { play('error'); toast('That did not load. Try again.'); };
 function tweakHold(s) { g.setHoldTweak(s, S.tweak[s]); dirty = true; }
 const putFace = () => GILLA ? g.setEyes(S.eye).then(() => { g.setPaint(gilla.paint(S.makeup)); dirty = true; }) : g.setFace(S.face, (img) => paint(img, S.makeup)).then(() => { dirty = true; });
-// Face buttons show your own monke wearing each face. Only the ones on screen are drawn, a few per frame.
 const shots = new Map(), shotCam = new THREE.PerspectiveCamera(20, 1, 0.05, 30), shotQueue = new Set();
 let shotGen = 0, dressing = 0, shotEye = null, shotRun = false;
 shotCam.position.set(0.3, 0.5, 1.48); shotCam.lookAt(0, 0.44, 0); shotCam.updateMatrixWorld();
 const shotKey = () => JSON.stringify([shotGen, S.code, S.fur, S.makeup]);
 const redress = () => { shotGen++; askShots(); };
-/** Masks and closed helmets would hide the face, and held things can get in the way, so they come off for the button. */
 const blocks = new Map();
 function inTheWay(slot, w) {
   if (slot !== 'hat') return slot === 'face' || slot.startsWith('hold') || slot === 'chest';
-  if (!blocks.has(w.id)) blocks.set(w.id, w.objs.some((o) => {   // does any part of the hat sit in front of the eyes or mouth?
+  if (!blocks.has(w.id)) blocks.set(w.id, w.objs.some((o) => {
     const P = o.geometry.attributes.position.array, I = o.geometry.index.array;
     for (let i = 0; i < I.length; i += 3) {
       const a = I[i] * 3, b = I[i + 1] * 3, c = I[i + 2] * 3, x = (P[a] + P[b] + P[c]) / 3;
@@ -431,10 +413,8 @@ async function wear(slot, id) {
   try { await g.wear(slot, id); redress(); if (slot.startsWith('hold')) tweakHold(slot.slice(-1)); if (slot === 'body') drape(); bump(id ? 1 : -0.6); } catch { delete S.worn[slot]; refresh(); fail(); }
 }
 
-// ---------------------------------------------------------------- panel
 let tab = 'colour', sub = 'hat', query = '', marks = [];
 const thumbIndex = {};
-/** Register something whose pressed state follows the picture. */
 const live2 = (n, f) => { marks.push([n, f]); n.setAttribute('aria-pressed', !!f()); return n; };
 function refresh() { for (const [n, f] of marks) n.setAttribute('aria-pressed', !!f()); for (const f of hooks) f(); }
 let hooks = [];
@@ -449,11 +429,9 @@ function sprite(slot, id, cols = 14) {
   const { i, rows } = thumbIndex[slot + id];
   return el('i', { style: `background-image:url(${THUMBS}${slot}.webp);background-size:${cols * 100}% ${rows * 100}%;background-position:${i % cols / (cols - 1) * 100}% ${rows > 1 ? Math.floor(i / cols) / (rows - 1) * 100 : 0}%` });
 }
-/** One picture from a single-row sheet. */
 const strip = (sheet, i, n) => el('i', { style: `background-image:url(${THUMBS}${sheet}.webp);background-size:${n * 100}% 100%;background-position:${i / (n - 1) * 100}% 0` });
 const tile = (pic, label, on, onclick) => live2(el('button', { className: 'tile', type: 'button', onclick, title: label }, pic, el('small', {}, label)), on);
 
-/** A text box with a colour next to it. */
 function textAndColour(label, empty, max, textKey, colourKey) {
   const name = el('input', { type: 'text', maxLength: max, value: S[textKey], placeholder: empty, 'aria-label': label, oninput: () => { mark(textKey); S[textKey] = name.value.toUpperCase(); setTag(S.tag); refresh(); } });
   const col = el('input', { type: 'color', value: S[colourKey], 'aria-label': `${label} colour`, oninput: () => { mark(colourKey); S[colourKey] = col.value; setTag(S.tag); } });
@@ -478,7 +456,6 @@ const PANELS = {
     }, onblur: () => { box.value = S.code; } });
     const sync = () => { sw.style.background = fixedFur() ? '#8a8a7a' : hex(S.code); if (document.activeElement !== box || box.value.length === 3) box.value = S.code; };
     hooks.push(sync); sync();
-    // Three upright sliders: drag up for more, down for less. Each stops on the digits 0 to 9.
     const lanes = ['Red', 'Green', 'Blue'].map((n, r) => {
       const knob = el('span', { className: 'knob' }), track = el('div', { className: 'track' }, ...Array.from({ length: 10 }, (_, i) => el('i', { style: `bottom:${i / 9 * 100}%` })), knob);
       const lane = el('div', { className: 'lane', role: 'slider', tabIndex: 0, 'aria-label': n, 'aria-orientation': 'vertical', 'aria-valuemin': 0, 'aria-valuemax': 9 }, track);
@@ -655,7 +632,6 @@ $('#tabs').addEventListener('keydown', (e) => {
   const i = (TABS.findIndex((t) => t[0] === tab) + d + TABS.length) % TABS.length; show(TABS[i][0]); $('#tabs').children[i].focus(); play('tab', 0.4);
 });
 
-// ---------------------------------------------------------------- stage input
 let dragging = false;
 const ptrs = new Map();
 view.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -686,7 +662,6 @@ for (const h of document.querySelectorAll('.handle')) {
       const depth = -w.applyMatrix4(cam3.matrixWorldInverse).z, u = 2 * depth * Math.tan(14 * Math.PI / 180) / view.clientWidth;
       const r = new THREE.Vector3().setFromMatrixColumn(cam3.matrixWorld, 0), up = new THREE.Vector3().setFromMatrixColumn(cam3.matrixWorld, 1);
       const t = new THREE.Vector3(...S.pose[k].t).addScaledVector(r, dx * u).addScaledVector(up, -dy * u);
-      // keep the target within arm's reach so the hand never lags behind the pointer
       const sh = g.b['upper_arm.' + k].getWorldPosition(new THREE.Vector3()); t.sub(sh).clampLength(0.14, g.reach).add(sh);
       S.pose[k].t = t.toArray();
     }
@@ -699,7 +674,6 @@ for (const h of document.querySelectorAll('.handle')) {
   h.addEventListener('keydown', (e) => { const d = { ArrowLeft: [-12, 0], ArrowRight: [12, 0], ArrowUp: [0, -12], ArrowDown: [0, 12] }[e.key]; if (d) { e.preventDefault(); mark('h' + k); move(...d); play('tick', 0.3); } });
 }
 
-// ---------------------------------------------------------------- buttons
 $('#undo').onclick = () => {
   const s = history.pop(); $('#undo').disabled = !history.length; if (!s) return;
   S = JSON.parse(s); lastKey = ''; play('click2'); if (S.bg.type === 'upload' && !upload) S.bg.type = 'img'; persist(); show(tab); apply(); bump(-0.5);
@@ -733,14 +707,11 @@ async function useFile(f) {
   } catch { play('error'); toast('That image could not be opened. Try a PNG or JPG.'); }
 }
 $('#file').onchange = (e) => { useFile(e.target.files[0]); e.target.value = ''; };
-// Nothing on the page itself can be dragged, so only files from outside ever count as a new background.
 addEventListener('dragstart', (e) => e.preventDefault());
 addEventListener('dragover', (e) => e.preventDefault());
 addEventListener('drop', (e) => { e.preventDefault(); if (live && !e.dataTransfer.types.includes('text/uri-list') && e.dataTransfer.files.length) useFile(e.dataTransfer.files[0]); });
 
-// ---------------------------------------------------------------- saving
 let size = 1024;
-// Transparent saves leave out the background and the drop shadow. A see-through scene is always transparent.
 let bare = false; const isBare = () => bare || S.bg.type === 'none';
 const bareRow = (box, then) => {
   const list = [[false, 'With background'], [true, 'Transparent']].map(([v, n]) => el('button', { className: 'key small', type: 'button', onclick: () => { bare = v; play('click'); sync(); then(); } }, n));
@@ -775,7 +746,6 @@ $('#copy').onclick = async () => {
 $('#saver').addEventListener('close', () => { busy = false; dirty = true; });
 $('#shut').onclick = () => { play('click2'); $('#saver').close(); };
 
-// ---------------------------------------------------------------- GIF
 let gifSize = 400, gifFps = 20, gifUrl = null, job = 0;
 const choose = (box, list, get, set) => $(box).append(...list.map(([v, n]) => el('button', { className: 'key small', type: 'button', 'aria-pressed': v === get(), onclick: (e) => { set(v); play('click'); for (const b of $(box).children) b.setAttribute('aria-pressed', b === e.currentTarget); } }, n)));
 choose('#gsizes', [[256, '256 px'], [400, '400 px'], [512, '512 px']], () => gifSize, (v) => { gifSize = v; });
@@ -818,7 +788,6 @@ $('#gdl').onclick = () => { el('a', { href: gifUrl, download: `${GILLA ? "gilla"
 $('#gshut').onclick = () => { job++; play('click2'); $('#gifer').close(); };
 $('#gifer').addEventListener('close', () => { if ($('#gifer').open) return; job++; busy = false; $('#gmake').disabled = false; dirty = true; });
 
-// ---------------------------------------------------------------- start
 (async () => {
   try {
     gl = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });

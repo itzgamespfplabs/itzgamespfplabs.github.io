@@ -1,4 +1,3 @@
-// The gorilla: skeleton, arm IK, fur, faces and cosmetics.
 import * as THREE from '../lib/three.module.js';
 
 const V = (a) => new THREE.Vector3(...a);
@@ -41,7 +40,7 @@ export const clonePose = (p) => JSON.parse(JSON.stringify(p));
 export class Gorilla {
   constructor() {
     this.root = new THREE.Group();
-    this.worn = new Map();   // slot -> { id, objs }
+    this.worn = new Map();
     this.pose = clonePose(REST_POSE);
     this.packs = new Map();
     this.mats = new Map();
@@ -58,7 +57,6 @@ export class Gorilla {
     this.byId = new Map(man.items.map((i) => [i.id, i]));
     const g = man.gorilla;
 
-    // Bones all have identity rest orientation, which keeps posing maths simple.
     this.bones = g.bones.map((b) => { const o = new THREE.Bone(); o.name = b.n; return o; });
     this.rest = {};
     g.bones.forEach((b, i) => {
@@ -92,8 +90,6 @@ export class Gorilla {
     this.root.add(this.mesh);
     this.mesh.bind(this.skeleton, new THREE.Matrix4());
 
-    // How each hand sits in the rest pose, compared with hanging straight down, palm in. Finger curls, wrist turns and grips follow it.
-    // Grips: item space is x right, y up, z front; in the rest pose the thumb side points forward.
     this.grip = {}; this.hq = {};
     for (const side of ['L', 'R']) {
       const sx = side === 'L' ? 1 : -1, h = this.rest['hand.' + side].h, down = basis([0, -1, 0], [-sx, 0, 0]), o = new THREE.Group();
@@ -111,7 +107,6 @@ export class Gorilla {
     return this;
   }
 
-  /** Makes the materials for the body mesh. */
   async dress() {
     const [face, fur] = await Promise.all([loadTex(base + 'faces/classic.png'), loadTex(base + 'assets/tex/lightfur.png')]);
     this.fur = fur;
@@ -122,7 +117,6 @@ export class Gorilla {
     return [this.faceMat, this.chestMat, this.bodyMat];
   }
 
-  // ---- posing -------------------------------------------------------------
   applyPose(p) {
     this.pose = p;
     const b = this.b, R = this.rest;
@@ -151,10 +145,9 @@ export class Gorilla {
       const qu = frame(E.clone().sub(S), n1).multiply(frame(E0.clone().sub(S0), n0).invert());
       const qf = frame(H.clone().sub(E), n1).multiply(frame(H0.clone().sub(E0), n0).invert());
       const he = a.h;
-      // d = [finger direction, palm direction] in world space; h = extra twist on top
       const Q = this.hq[s], Qi = Q.clone().invert(), like = (q) => Q.clone().multiply(q).multiply(Qi);
       let qh = a.w ? quat(he) : qf.clone().multiply(quat(he));
-      const holds = this.worn.get('hold' + s)?.item.space === 'hand';   // a hand holding something turns so the item stands upright
+      const holds = this.worn.get('hold' + s)?.item.space === 'hand';
       const d2 = holds ? [[sx * 0.12, 0.04, 1], [-sx, 0, 0.12]] : a.d;
       if (d2) qh = basis(d2[0], d2[1]).multiply(basis([0, -1, 0], [-sx, 0, 0]).invert()).multiply(quat(he)).multiply(Qi);
       b['upper_arm.' + s].quaternion.copy(tq.clone().invert().multiply(qu));
@@ -168,7 +161,7 @@ export class Gorilla {
       b['thumb_01_' + s].quaternion.copy(like(quat([12 * th, -sx * 38 * th, 0])));
       b['thumb_02_' + s].quaternion.copy(like(quat([18 * th, -sx * 30 * th, 0])));
       b['thumb_03_' + s].quaternion.copy(like(quat([14 * th, -sx * 22 * th, 0])));
-      const tuck = BOOTS.test(this.worn.get('hands')?.id || '') ? 0.3 : 1;   // tuck fingers inside hand boots
+      const tuck = BOOTS.test(this.worn.get('hands')?.id || '') ? 0.3 : 1;
       for (const n of ['f_index_01_', 'f_middle_01_', 'thumb_01_']) b[n + s].scale.setScalar(tuck);
       this.hand = this.hand || {}; this.hand[s] = H;
     }
@@ -176,7 +169,6 @@ export class Gorilla {
 
   gripOf(s) { const w = this.worn.get('hold' + s); return w && w.item.space === 'hand' ? (w.item.g === 'compact' ? 0.55 : 0.85) : 0; }
 
-  // ---- looks --------------------------------------------------------------
   setColor(hex) { this.color = new THREE.Color(hex); if (!this.special) this.bodyMat.color.copy(this.color); }
 
   async setFace(name, paint) {
@@ -188,7 +180,6 @@ export class Gorilla {
     this.faceMat.map = this.painted || t; this.faceMat.needsUpdate = true; old?.dispose();
   }
 
-  /** kind: null | 'lava' | 'ice' | 'rock' | a fur item id */
   async setFur(kind) {
     const k = (this.token.furSkin = {});
     const T = { lava: 'lavasmall', ice: 'iceberg1', rock: 'dirtstones' };
@@ -213,9 +204,8 @@ export class Gorilla {
     this.bodyMat.needsUpdate = this.chestMat.needsUpdate = true;
   }
 
-  // ---- cosmetics ----------------------------------------------------------
   pack(n) {
-    if (!this.packs.has(n)) this.packs.set(n, fetch(base + this.dir + `packs/${n}.bin`).then((r) => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
+    if (!this.packs.has(n)) this.packs.set(n, fetch(base + this.dir + `packs/${n}.bin`, { cache: 'no-cache' }).then((r) => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
       .catch((e) => { this.packs.delete(n); throw e; }));
     return this.packs.get(n);
   }
@@ -262,7 +252,6 @@ export class Gorilla {
     });
   }
 
-  /** Put an item in a slot (or clear it with id = null). Returns the holder group that pops in. */
   async wear(slot, id) {
     const k = (this.token[slot] = {});
     const cur = this.worn.get(slot);

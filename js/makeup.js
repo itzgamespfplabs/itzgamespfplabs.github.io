@@ -1,4 +1,3 @@
-// Pixel makeup painted on top of a face texture. Positions are on the 64-wide face grid.
 const EYES = [[22, 31, -1], [39, 31, 1]], MID = 30.5;
 const ell = (x, y, cx, cy, rx, ry) => Math.hypot((x - cx) / rx, (y - cy) / ry);
 const soft = (d, a) => (d >= 1 ? 0 : d > 0.7 ? a * 0.55 : a);
@@ -22,7 +21,6 @@ export const KITS = [
   ['Got dressed in the dark', { blush: ['round', '#ff8a5c'], shadow: ['full', '#33c46f'], lashes: ['mega', '#3b3bd6'], lips: ['big', '#ff4fa0'], extra: ['tash', '#0a0809'] }],
 ];
 
-// a thick upper lid with flicks above it; dx runs from the nose outwards
 const lash = (flicks, low = []) => (x, y) => (EYES.some(([a, b, o]) => { const u = (x - a) * o, v = b - y, d = Math.hypot(u, v); return (v > 2 && d > 5.6 && d < 7.4) || flicks.some(([p, q]) => p === Math.round(u) && q === v) || low.some(([p, q]) => p === Math.round(u) && q === v); }) ? 1 : 0);
 const up = (n, h) => Array.from({ length: h }, (_, i) => [n + (n > 2 ? Math.ceil(i / 2) : n < -1 ? -Math.floor(i / 2) : 0), 6 + i]);
 const LASH = {
@@ -52,7 +50,6 @@ const MASK = {
 };
 const FLAT = { lashes: 1, extra: 1 };
 
-/** Returns a canvas with the makeup on, or null when there is none to put on. */
 export function paint(img, look) {
   const on = PARTS.filter((p) => look?.[p.id] && MASK[p.id][look[p.id][0]]);
   if (!on.length) return null;
@@ -64,8 +61,8 @@ export function paint(img, look) {
     for (let j = 0; j < c.height; j++) for (let i = 0; i < c.width; i++) {
       const v = m(Math.round(i * k), Math.round(j * k)); if (!v) continue;
       const o = (j * c.width + i) * 4, l = (a[o] * 0.3 + a[o + 1] * 0.59 + a[o + 2] * 0.11) / 255;
-      if (p.id === 'lips' && l > 0.85) continue;         // teeth stay clean
-      const t = solid && kind !== 'nose' ? 1 : Math.min(1.15, Math.max(l / 0.6, p.id === 'blush' ? 0.8 : 0));   // keep the face's own shading and lines
+      if (p.id === 'lips' && l > 0.85) continue;
+      const t = solid && kind !== 'nose' ? 1 : Math.min(1.15, Math.max(l / 0.6, p.id === 'blush' ? 0.8 : 0));
       for (let q = 0; q < 3; q++) a[o + q] = a[o + q] * (1 - v) + Math.min(255, rgb[q] * (kind === 'nose' ? 0.75 + 0.25 * t : t)) * v;
     }
   }

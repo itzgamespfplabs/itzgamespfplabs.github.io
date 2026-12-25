@@ -5,7 +5,6 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>ItzGame's PFP Labs</title>
 <script>
-// The address says which game to show: none (start screen), ?game=gtag or ?game=gilla.
 { const q = new URLSearchParams(location.search).get('game'), g = q === 'gtag' || q === 'gilla' ? q : 'home'; document.documentElement.dataset.game = g; if (g !== 'home') document.title = (g === 'gilla' ? 'GILLA VR PFPs' : 'Gorilla Tag PFPs') + " - ItzGame's PFP Labs"; }
 </script>
 <meta name="description" content="Fan-made labs for making Gorilla Tag and GILLA profile pictures and GIFs.">
@@ -85,8 +84,13 @@ if (document.documentElement.dataset.game === 'gilla') { document.querySelector(
 if (location.protocol === 'file:') document.querySelector('#load span').innerHTML = 'Almost there!<br><br>Close this tab and double-click<br>"Start PFP Labs"<br>in the folder above this one.';
 </script>
 <script type="module">
-if (document.documentElement.dataset.game !== 'home') import('./js/app.js');
-else {   // the Gilla files are only on some copies of the site
+const game = document.documentElement.dataset.game;
+const latest = (list) => Promise.race([Promise.allSettled(list.map((f) => fetch(f, { cache: 'no-cache' }).then((r) => r.arrayBuffer()))), new Promise((ok) => setTimeout(ok, 4000))]);
+if (game !== 'home') {
+  const dir = game === 'gilla' ? 'gilla-local/' : 'assets/', sheets = ['hat', 'face', 'neck', 'body', 'badge', 'back', 'bottom', 'hold', 'poses', 'anims', ...(game === 'gilla' ? ['faces', 'skins'] : ['hands', 'fur'])];
+  await latest(['style.css', ...['app', 'engine', 'poses', 'anims', 'gilla', 'faces', 'makeup', 'shaders', 'gif'].map((f) => `js/${f}.js`), dir + 'manifest.json', ...sheets.map((f) => `${dir}thumbs/${f}.webp`)]);
+  import('./js/app.js');
+} else {
   const ok = await fetch('gilla-local/manifest.json', { method: 'HEAD' }).then((r) => r.ok, () => false), a = document.querySelector('.pick.gilla');
   if (!ok) { a.removeAttribute('href'); a.classList.add('off'); a.querySelector('b').textContent = 'GILLA VR - coming soon'; a.querySelector('img').src = 'bg/gilla/redhall.webp'; }
 }

@@ -1,4 +1,3 @@
-// Picture shaders. One WebGL pass over a finished canvas. t runs 0 to 1 and every effect loops cleanly.
 const sunny = { sun: 0xffe2a8, sunI: 3.2, pos: [-1.6, 1.5, 1.2], hemi: 2, rim: 1.4 };
 export const LOOKS = [
   ['sunny', 'Sunny', 1, sunny], ['sunset', 'Sunset', 2, { sun: 0xffb070, sunI: 2.9, pos: [-2, 0.5, 0.9], hemi: 1.4, rim: 1.6 }], ['night', 'Moonlight', 3, { sun: 0x9ec4ff, sunI: 2.6, pos: [1.6, 1.6, 0.6], hemi: 1.3, rim: 2.4 }],
@@ -60,7 +59,6 @@ function setup() {
   for (const [k, x] of [[gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE], [gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR]]) gl.texParameteri(gl.TEXTURE_2D, k, x);
   gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
 }
-/** Runs a look over a square canvas and returns the canvas holding the result. */
 export function shade(src, look, amount = 1, t = 0) {
   if (!cv) setup();
   if (!gl || !look) return src;

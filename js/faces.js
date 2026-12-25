@@ -1,4 +1,3 @@
-// Extra Gorilla Tag faces: file name in faces/, label.
 export const MORE_FACES = [
   ['x_ogface', 'OG face'], ['x_mumbling', 'Mumbling'], ['x_talkingwithwatermark', 'Talking'], ['x_sad', 'Down'], ['x_screaming', 'Screaming'],
   ['x_normal', 'Normal'], ['x_grin', 'Grin'], ['x_slightgrin', 'Slight grin'], ['x_aasmile', 'Big smile'], ['x_smiley', 'Smiley'],

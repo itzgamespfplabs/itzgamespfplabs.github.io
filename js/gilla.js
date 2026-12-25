@@ -1,4 +1,3 @@
-// The Gilla monkey: same skeleton names as the gorilla, so poses and moves are shared. Adds a face that moves.
 import { Gorilla, THREE } from './engine.js';
 import { POSES as BASE } from './poses.js';
 import { ANIMS as MOVES, sample as sampleBase } from './anims.js';
@@ -21,7 +20,7 @@ const SKIN = {
 export const EYES = [['normal', 'Normal'], ['slit', 'Dragon'], ['burning', 'Burning'], ['yellow', 'Yellow'], ['star', 'Stars']];
 const EYE = { normal: ['Eye', 0], slit: ['Gilla_SkinEye_Slit', 0.5], burning: ['Gilla_SkinEye_Burning', 1], yellow: ['Gilla_SkinEye_Yellow', 0.6], star: ['Gilla_SkinEye_Star', 1] };
 
-const F = (m = 0, s = 0, b = 0, x = 0, y = 0, c = 0) => ({ m, s, b, x, y, c });   // mouth, scream, eye bulge, look left, look up, cross-eyed
+const F = (m = 0, s = 0, b = 0, x = 0, y = 0, c = 0) => ({ m, s, b, x, y, c });
 export const FACES = [
   ['normal', 'Normal', F()], ['talk', 'Talking', F(0.45)], ['open', 'Mouth open', F(1)], ['scream', 'Scream', F(0, 1, 1)], ['shock', 'Shocked', F(0.7, 0.2, 1)], ['bugeyes', 'Bug eyes', F(0, 0, 1)],
   ['side', 'Side eye', F(0, 0, 0, 0.9)], ['side2', 'Other side eye', F(0, 0, 0, -0.9)], ['up', 'Eye roll', F(0.1, 0, 0, 0.2, 1)], ['down', 'Guilty', F(0, 0, 0, 0.3, -0.9)],
@@ -29,14 +28,13 @@ export const FACES = [
 ];
 export const faceMo = (id) => ({ ...(FACES.find((f) => f[0] === id) || FACES[0])[2] });
 
-// Arms are shorter than the gorilla's, so hand targets shrink towards the shoulder.
 const REACH = 0.77, SH = { L: [0.13, 0.363, -0.016], R: [-0.13, 0.363, -0.016] }, SG = { L: [0.147, 0.363, -0.0276], R: [-0.147, 0.363, -0.0276] };
 export function refit(o) {
   const y = o.y || 0;
   for (const s of ['L', 'R']) o[s] = { ...o[s], t: o[s].t.map((v, i) => { const up = i === 1 ? y : 0; return SG[s][i] + up + (v - up - SH[s][i]) * REACH; }) };
   return o;
 }
-const FIX = {   // hands that touch the face: Gilla's head sits higher
+const FIX = {
   peekaboo: { L: { t: [0.185, 0.565, 0.235] }, R: { t: [-0.185, 0.565, 0.25] } },
   facepalm: { R: { t: [-0.16, 0.53, 0.235], d: [[0.95, 0.3, 0], [0, 0, -1]] } },
   nosepick: { R: { t: [-0.135, 0.44, 0.285], d: [[0.72, 0.5, -0.45], [0.3, -0.3, -1]] } },
@@ -93,7 +91,6 @@ export class Gilla extends Gorilla {
     await this.setEyes(this.eyePick);
   }
 
-  /** null follows the skin. */
   async setEyes(id) {
     this.eyePick = id; const k = (this.token.eyes = {}), [n, glow] = EYE[id || this.skinEye || 'normal'], t = await load(n);
     if (this.token.eyes !== k) return;
@@ -108,7 +105,6 @@ export class Gilla extends Gorilla {
   }
 }
 
-// ---- makeup, painted straight onto the face area of the skin (positions on a 1932-wide sheet)
 const EY = [[480, 1578, -1], [750, 1580, 1]], MX = 612;
 export function paint(look) {
   const on = Object.entries(look || {}); if (!on.length) return null;

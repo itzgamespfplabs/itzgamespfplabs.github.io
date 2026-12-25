@@ -1,5 +1,4 @@
-// Animated GIF encoder (worker). In: {frames:[ArrayBuffer RGBA], n, delay (1/100 s), clear}. Out: {gif} or {done}.
-const T = 255;   // transparent index
+const T = 255;
 function palette(frames) {
   const cnt = new Uint32Array(32768), sum = new Float64Array(98304);
   const step = Math.max(1, Math.round(frames.length * frames[0].length / 4 / 1.5e6));

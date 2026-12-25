@@ -1,17 +1,15 @@
-// Premade looping moves. f(p, o, c): p runs 0 to 1, o is the pose to change, c the camera. Returns extra squash.
 import { POSES } from './poses.js';
 const TAU = Math.PI * 2, sin = (x) => Math.sin(x * TAU), cos = (x) => Math.cos(x * TAU);
 const base = (id) => { const p = POSES.find((q) => q.id === id); return JSON.parse(JSON.stringify({ torso: p.torso, head: p.head, L: p.L, R: p.R })); };
 const lift = (o, y) => { o.y = (o.y || 0) + y; o.L.t[1] += y; o.R.t[1] += y; };
 const hand = (o, s, t, f, palm, elbow, curl, th = curl) => { o[s] = { t, d: [f, palm], h: [0, 0, 0], p: elbow, i: curl, f: curl, th }; };
 const both = (o, fn) => { for (const [s, x] of [['L', 1], ['R', -1]]) hand(o, s, ...fn(x)); };
-function keys(p, k) {   // eased keyframes [[time, value], ...]
+function keys(p, k) {
   for (let i = 1; i < k.length; i++) if (p <= k[i][0]) { const u = (p - k[i - 1][0]) / (k[i][0] - k[i - 1][0]); return k[i - 1][1] + (k[i][1] - k[i - 1][1]) * u * u * (3 - 2 * u); }
   return k.at(-1)[1];
 }
 
 export const ANIMS = [
-  // --- these keep whatever pose is set
   { id: 'breathe', name: 'Breathe', dur: 2.4, f: (p, o) => { lift(o, 0.012 * sin(p)); o.torso[0] += 1.5 * sin(p); o.head[0] -= 2 * sin(p); return 0.014 * sin(p); } },
   { id: 'bounce', name: 'Bounce', dur: 0.8, f: (p, o) => { const b = Math.sin(p * Math.PI); lift(o, 0.13 * b); o.head[0] -= 6 * b; return 0.08 * (b - 0.6); } },
   { id: 'sway', name: 'Sway', dur: 2, f: (p, o) => { o.torso[2] += 9 * sin(p); o.head[2] -= 15 * sin(p); lift(o, 0.02 * cos(2 * p)); } },
@@ -24,7 +22,6 @@ export const ANIMS = [
   { id: 'zoom', name: 'Zoom punch', dur: 1.2, f: (p, o, c) => { c.dist *= keys(p, [[0, 1], [0.16, 0.66], [0.5, 0.7], [1, 1]]); c.y += keys(p, [[0, 0], [0.16, 0.1], [0.5, 0.1], [1, 0]]); } },
   { id: 'shiver', name: 'Shiver', dur: 0.5, f: (p, o) => { o.torso[1] += 3 * sin(4 * p); o.head[2] += 3 * cos(4 * p); lift(o, 0.004 * sin(6 * p)); } },
   { id: 'still', name: 'Hold still', dur: 2, f: () => 0 },
-  // --- these bring their own pose
   { id: 'wave', name: 'Wave', dur: 1, full: 1, pose: 'wave', f: (p, o) => { o.R.d[0] = [-0.1 + 0.6 * sin(p), 1, 0.05]; o.R.t[0] += 0.05 * sin(p); o.head[2] += 4 * sin(p); } },
   { id: 'groove', name: 'Groove', dur: 1.4, full: 1, pose: 'both', f: (p, o) => { const s = sin(p); both(o, (x) => [[x * 0.34, 0.14 + x * 0.15 * s, 0.42], [-x * 0.4, 0.5, 0.8], [-x, 0, 0.4], [x, -0.7, -0.3], 1]); o.torso = [2, 14 * s, 7 * s]; o.head = [4 * cos(2 * p), -8 * s, -12 * s]; lift(o, 0.04 * Math.abs(cos(p))); } },
   { id: 'roof', name: 'Hands up', dur: 0.8, full: 1, pose: 'cheer', f: (p, o) => { const k = sin(p); both(o, (x) => [[x * 0.4, 0.62 + 0.12 * k, 0.16], [x * 0.7, 0.3, -0.6], [0, 1, 0.3], [x, -0.2, 0], 0.1]); o.torso = [0, 0, 0]; o.head = [-6 - 6 * k, 0, 0]; lift(o, 0.03 * k); } },
@@ -39,7 +36,6 @@ export const ANIMS = [
   { id: 'scratch', name: 'Head scratch', dur: 0.9, full: 1, pose: 'think', f: (p, o) => { hand(o, 'R', [-0.25 + 0.025 * sin(2 * p), 0.56 + 0.02 * cos(2 * p), 0.1], [1, 0.1, 0], [0.35, -1, 0], [-1, 0.1, -0.1], 0.3 + 0.2 * sin(2 * p), 0.2); o.head = [6, 6, 10]; o.torso = [0, 0, 0]; } },
 ];
 export const animOf = (id) => ANIMS.find((a) => a.id === id);
-/** Pose, camera and squash at one moment of a loop. */
 export function sample(a, p, pose, cam) {
   const o = a.full ? base(a.pose) : JSON.parse(JSON.stringify(pose)), c = { ...cam };
   const sq = a.f(p, o, c) || 0; return { pose: o, cam: c, sq };
