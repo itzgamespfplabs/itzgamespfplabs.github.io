@@ -1,4 +1,4 @@
-import { Gorilla, THREE, makeLights, clonePose } from './engine.js';
+import { Gorilla, THREE, makeLights, clonePose, loadTex, REST_POSE } from './engine.js';
 import * as gtPoses from './poses.js';
 import * as gtAnims from './anims.js';
 import * as gilla from './gilla.js';
@@ -346,7 +346,75 @@ function toast(t) { const n = $('#toast'); n.textContent = t; n.classList.add('o
 const fail = () => { play('error'); toast('That did not load. Try again.'); };
 function tweakHold(s) { g.setHoldTweak(s, S.tweak[s]); dirty = true; }
 const putFace = () => GILLA ? g.setEyes(S.eye).then(() => { g.setPaint(gilla.paint(S.makeup)); dirty = true; }) : g.setFace(S.face, (img) => paint(img, S.makeup)).then(() => { dirty = true; });
+// Face buttons show your own monke wearing each face. Only the ones on screen are drawn, a few per frame.
+const shots = new Map(), shotCam = new THREE.PerspectiveCamera(20, 1, 0.05, 30), shotQueue = new Set();
+let shotGen = 0, dressing = 0, shotEye = null, shotRun = false;
+shotCam.position.set(0.3, 0.5, 1.48); shotCam.lookAt(0, 0.44, 0); shotCam.updateMatrixWorld();
+const shotKey = () => JSON.stringify([shotGen, S.code, S.fur, S.makeup]);
+const redress = () => { shotGen++; askShots(); };
+/** Masks and closed helmets would hide the face, and held things can get in the way, so they come off for the button. */
+const blocks = new Map();
+function inTheWay(slot, w) {
+  if (slot !== 'hat') return slot === 'face' || slot.startsWith('hold') || slot === 'chest';
+  if (!blocks.has(w.id)) blocks.set(w.id, w.objs.some((o) => {   // does any part of the hat sit in front of the eyes or mouth?
+    const P = o.geometry.attributes.position.array, I = o.geometry.index.array;
+    for (let i = 0; i < I.length; i += 3) {
+      const a = I[i] * 3, b = I[i + 1] * 3, c = I[i + 2] * 3, x = (P[a] + P[b] + P[c]) / 3;
+      if (Math.abs(x) < 0.07 && Math.max(P[a + 2], P[b + 2], P[c + 2]) > 0.1 && Math.min(P[a + 1], P[b + 1], P[c + 1]) < 0.49 && Math.max(P[a + 1], P[b + 1], P[c + 1]) > 0.38) return true;
+    }
+    return false;
+  }));
+  return blocks.get(w.id);
+}
+function faceShot(f) {
+  if (!shots.has(f)) { const c = document.createElement('canvas'); c.width = c.height = 192; c.face = f; shots.set(f, c); }
+  return shots.get(f);
+}
+function askShots() {
+  if (GILLA || tab !== 'face') return;
+  const k = shotKey();
+  for (const c of shots.values()) if (c.seen && c.isConnected && c.key !== k) shotQueue.add(c);
+  if (shotQueue.size && !shotRun) { shotRun = true; requestAnimationFrame(pumpShots); }
+}
+function watchShots(list) {
+  shotEye?.disconnect(); shotQueue.clear();
+  shotEye = new IntersectionObserver((es) => { for (const e of es) { e.target.seen = e.isIntersecting; if (!e.isIntersecting) shotQueue.delete(e.target); } askShots(); }, { rootMargin: '200px' });
+  list.forEach((c) => { c.seen = false; shotEye.observe(c); });
+}
+async function pumpShots() {
+  if (tab !== 'face') shotQueue.clear();
+  if (!shotQueue.size) { shotRun = false; return; }
+  if (live && !busy && !dressing && gl.domElement.width >= 256) {
+    const batch = [...shotQueue].slice(0, 4); batch.forEach((c) => shotQueue.delete(c));
+    const got = await Promise.all(batch.map((c) => loadTex(`faces/${c.face}.png`).catch(() => null)));
+    if (busy || dressing) batch.forEach((c) => shotQueue.add(c)); else drawShots(batch, got);
+  }
+  requestAnimationFrame(pumpShots);
+}
+function drawShots(batch, got) {
+  const k = shotKey(), pose = g.pose, scale = g.root.scale.clone(), map = g.faceMat.map, n = 256, W = gl.domElement.width, hid = [];
+  const hide = (o) => { if (o?.visible) { o.visible = false; hid.push(o); } };
+  for (const [slot, w] of g.worn) if (inTheWay(slot, w)) hide(w.group);
+  hide(fxSprite);
+  g.applyPose(REST_POSE); g.root.scale.setScalar(1); g.root.updateMatrixWorld(true);
+  gl.setViewport(0, 0, n, n);
+  batch.forEach((c, i) => {
+    c.key = k; const t = got[i]; if (!t) return;
+    const made = paint(t.image, S.makeup); let own = null;
+    if (made) { own = t.clone(); own.source = new THREE.Source(made); own.needsUpdate = true; }
+    g.faceMat.map = own || t; gl.render(scene, shotCam); gl.shadowMap.autoUpdate = false;
+    const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.clearRect(0, 0, c.width, c.height); x.drawImage(gl.domElement, 0, W - n, n, n, 0, 0, c.width, c.height);
+    own?.dispose();
+  });
+  gl.shadowMap.autoUpdate = true; gl.setViewport(0, 0, W, W);
+  g.faceMat.map = map; hid.forEach((o) => { o.visible = true; });
+  g.applyPose(pose); g.root.scale.copy(scale); g.root.updateMatrixWorld(true);
+}
 async function apply() {
+  dressing++;
+  try { await applyAll(); } finally { dressing--; redress(); }
+}
+async function applyAll() {
   g.setColor(hex(S.code)); dirty = true;
   const jobs = [putFace(), g.setFur(S.fur), setFx(S.fx)];
   for (const [slot] of SLOTS) jobs.push(g.wear(slot, S.worn[slot] || null).then(() => { if (slot.startsWith('hold')) tweakHold(slot.slice(-1)); }));
@@ -360,7 +428,7 @@ async function wear(slot, id) {
   if (id && S.worn[slot] !== id) S.worn[slot] = id; else { delete S.worn[slot]; id = null; }
   if (slot === 'holdL' || slot === 'holdR') S.tweak[slot.slice(-1)] = {};
   play(id ? pick(['equip', 'equip2']) : 'remove'); persist(); refresh();
-  try { await g.wear(slot, id); if (slot.startsWith('hold')) tweakHold(slot.slice(-1)); if (slot === 'body') drape(); bump(id ? 1 : -0.6); } catch { delete S.worn[slot]; refresh(); fail(); }
+  try { await g.wear(slot, id); redress(); if (slot.startsWith('hold')) tweakHold(slot.slice(-1)); if (slot === 'body') drape(); bump(id ? 1 : -0.6); } catch { delete S.worn[slot]; refresh(); fail(); }
 }
 
 // ---------------------------------------------------------------- panel
@@ -461,13 +529,14 @@ const PANELS = {
       el('h3', {}, 'Make your own face'), mo('Open mouth', 'm', 0), mo('Scream', 's', 0), mo('Bulge eyes', 'b', 0), mo('Look sideways', 'x', -1), mo('Look up / down', 'y', -1), mo('Cross eyes', 'c', -1),
     ] : [
       el('h3', {}, 'Face'), el('div', { className: 'grid' }, ...FACES.map(([f, n], i) => {
-        const t = tile(el('img', { src: `faces/${f}.png`, className: 'px', alt: '', loading: 'lazy' }), n, () => S.face === f, async () => {
+        const t = tile(faceShot(f), n, () => S.face === f, async () => {
           mark(); S.face = f; play('click'); refresh(); try { await putFace(); bump(0.7); } catch { fail(); }
         });
         if (i >= FIRST_FACES) { const show = () => { t.style.display = allFaces || S.face === f ? '' : 'none'; }; hooks.push(show); show(); }
         return t;
       })), el('div', { className: 'row' }, more),
     ];
+    if (!GILLA) { hooks.push(askShots); watchShots(FACES.map(([f]) => faceShot(f))); }
     return [...top,
       el('h3', {}, 'Mood mark'), el('div', { className: 'row' }, ...[[null, 'None'], ...(GILLA ? [['anger', 'Angry']] : [['vein', 'Angry'], ['anger', 'Shouting']]), ['puzzled', 'Puzzled']].map(([f, n]) => live2(key(n, () => { mark(); S.fx = f; play('click'); refresh(); setFx(f).catch(fail); }), () => S.fx === f))),
       el('h3', {}, 'Makeup'), el('div', { className: 'row' }, ...KITS.map(([n, k]) => key(n, () => { mark(); S.makeup = copy(k); doll('equip2'); bump(0.6); }, 'small')), key('Wash off', () => { if (!Object.keys(S.makeup).length) return play('error'); mark(); S.makeup = {}; doll('remove'); }, 'small')),
