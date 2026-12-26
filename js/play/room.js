@@ -1,5 +1,5 @@
 import { cleanName, cleanChat, tidy, isBad, isStaff } from './names.js';
-export const MAX = 10, TICK = 80, NEAR = 1.55;
+export const MAX = 10, TICK = 80, NEAR = 1.15;
 const num = (x) => typeof x === 'number' && Number.isFinite(x), pick = (a) => a[Math.floor(Math.random() * a.length)];
 const item=v=>typeof v==='string' && /^[a-zA-Z0-9_-][a-zA-Z0-9_.-]{0,95}$/.test(v)?v:null;
 const clamp=(v,n=1)=>num(v)?Math.max(-n,Math.min(n,v)):0;
@@ -20,7 +20,8 @@ export function cleanLook(l){
   return {c,side:l?.side==='gl'?'gl':'cc',face:item(l?.face)||'classic',fur:item(l?.fur),eye:item(l?.eye),worn,makeup,mo,tweak};
 }
 export class Room {
-  constructor({ code = '', easy=false, now = () => Date.now() } = {}) { this.code = code; this.easy=easy; this.now = now; this.players = new Map(); this.next = 1; this.mode = 'free'; this.phase = 'play'; this.phaseT = 0; this.roundT = now(); }
+  constructor({ code = '', privateRoom=false, easy=false, now = () => Date.now() } = {}) { this.privateRoom=privateRoom;this.sky='auto';this.code = code; this.easy=easy; this.now = now; this.players = new Map(); this.next = 1; this.mode = 'free'; this.phase = 'play'; this.phaseT = 0; this.roundT = now(); }
+  get host(){return this.privateRoom?this.players.keys().next().value||0:0}
   get size() { return this.players.size; }
   join(send, hi = {}, owner = false) {
     if (this.size >= MAX) { send({ t: 'full' }); return 0; }
@@ -28,7 +29,6 @@ export class Room {
     for (let i = 2; names.has(name.toLowerCase()); i++) name = base.slice(0, 10) + i;
     const p = { id, name, owner: owner === true, look: cleanLook(hi.look), send, hot: false, tags: 0, best: 0, free: this.now(), lock: 0, safe: 0, s: null, st: 0, moved: this.now(), sus: 0, n: 0, nt: 0 };
     this.players.set(id, p); send({ t: 'you', id, name, code: this.code, now: this.now() });
-    // Mid-round and intermission arrivals are lava until the next round deals fresh roles.
     if (this.modeFor() === this.mode && this.mode === 'infection') this.heat(p, 1500); 
     this.settle(); return id;
   }
@@ -66,6 +66,23 @@ export class Room {
   on(id, m) {
     const p = this.players.get(id), t = this.now(); if (!p || !m || typeof m !== 'object') return;
     if (t - p.nt > 1000) { p.nt = t; p.n = 0; } if (++p.n > 40) return;
+    if(m.t==='sky'){
+      if(this.host!==id||!['auto','sunrise','day','sunset','night'].includes(m.sky)||this.sky===m.sky)return;
+      this.sky=m.sky;
+      this.cast({t:'sky',sky:this.sky});
+      return;
+    }
+    if(m.t==='snow'){
+      if(!p.s||t<p.lock||this.phase!=='play'||t<(p.snowReady||0))return;
+      if(m.action==='pick'&&!p.snow&&p.s[7]===0){
+        p.snow=t;p.snowReady=t+650;
+        this.cast({t:'snow',id,action:'pick',at:t});
+      }else if(m.action==='throw'&&p.snow&&num(m.yaw)&&num(m.pitch)){
+        p.snow=0;p.snowReady=t+550;
+        this.cast({t:'snow',id,action:'throw',at:t,target:this.players.has(m.target)&&m.target!==id?m.target:0,yaw:m.yaw%(2*Math.PI),pitch:clamp(m.pitch,1.3)});
+      }
+      return;
+    }
     if (m.t === 's') {
       const s = m.s; if (!Array.isArray(s) || ![15,18].includes(s.length) || !s.every(num) || Math.abs(s[0]) > 60 || Math.abs(s[2]) > 60 || s[1] < -10 || s[1] > 65) return;
       if (p.s) { const d = Math.hypot(s[0] - p.s[0], s[1] - p.s[1], s[2] - p.s[2]); if (d > 3.5 + (24 * Math.min(1500, t - p.st)) / 1000) p.sus = t + 1500; if (d > 0.05) p.moved = t; }
@@ -87,6 +104,6 @@ export class Room {
     const out = []; for (const p of this.players.values()) if (p.s && p.fresh) { out.push([p.id, ...p.s]); p.fresh = false; } if (out.length) this.cast({ t: 'snap', n: t, s: out });
     return [...this.players.values()].filter((p) => t - p.moved > 300000).map((p) => p.id);
   }
-  roster() { const t = this.now(); this.cast({ t: 'room', easy:this.easy, mode: this.mode, phase: this.phase, code: this.code, now: t, start: this.roundT, players: [...this.players.values()].map((p) => ({ id: p.id, name: p.name, owner: p.owner, look: p.look, hot: p.hot, tags: p.tags, best: p.best, free: p.free, lock: Math.max(0, p.lock - t), safe: Math.max(0, p.safe - t), bot: !!p.bot })) }); }
+  roster() { const t = this.now(); this.cast({ t: 'room', host:this.host,sky:this.sky,easy:this.easy, mode: this.mode, phase: this.phase, code: this.code, now: t, start: this.roundT, players: [...this.players.values()].map((p) => ({ id: p.id, snow:p.snow||0, name: p.name, owner: p.owner, look: p.look, hot: p.hot, tags: p.tags, best: p.best, free: p.free, lock: Math.max(0, p.lock - t), safe: Math.max(0, p.safe - t), bot: !!p.bot })) }); }
   cast(m) { for (const p of this.players.values()) p.send(m); }
 }

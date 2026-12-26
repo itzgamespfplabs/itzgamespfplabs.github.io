@@ -147,13 +147,13 @@ export class Gorilla {
       const he = a.h;
       const Q = this.hq[s], Qi = Q.clone().invert(), like = (q) => Q.clone().multiply(q).multiply(Qi);
       let qh = a.w ? quat(he) : qf.clone().multiply(quat(he));
-      const holds = this.worn.get('hold' + s)?.item.space === 'hand';
+      const holds = !a.snowGrip && this.worn.get('hold' + s)?.item.space === 'hand';
       const d2 = holds ? [[sx * 0.12, 0.04, 1], [-sx, 0, 0.12]] : a.d;
       if (d2) qh = basis(d2[0], d2[1]).multiply(basis([0, -1, 0], [-sx, 0, 0]).invert()).multiply(quat(he)).multiply(Qi);
       b['upper_arm.' + s].quaternion.copy(tq.clone().invert().multiply(qu));
       b['forearm.' + s].quaternion.copy(qu.clone().invert().multiply(qf));
       b['hand.' + s].quaternion.copy(qf.clone().invert().multiply(qh));
-      const g = this.worn.has('hold' + s) && this.gripOf(s);
+      const g = !a.snowGrip && this.worn.has('hold' + s) && this.gripOf(s);
       const f = g ? Math.max(a.f, g) : a.f, i = g ? Math.max(a.i, g) : a.i, th = g ? Math.max(a.th, g) : a.th;
       for (const [n, c] of [['f_index', i], ['f_middle', f]]) {
         for (const [k, m] of [['01', 62], ['02', 74], ['03', 58]]) b[`${n}_${k}_${s}`].quaternion.copy(like(quat([0, 0, -sx * m * c])));

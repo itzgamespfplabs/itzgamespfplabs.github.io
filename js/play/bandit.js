@@ -1,6 +1,7 @@
 import { palmHeight, ground, perch } from './world.js';
 import { R } from './body.js';
 import { wallSide, JUKES, FAKE } from './motion.js';
+import {snowPose,followSnow} from './snow.js';
 import * as THREE from '../../lib/three.module.js';
 import { loadTex, Gorilla, REST_POSE, clonePose } from '../engine.js';
 import * as gilla from '../gilla.js';
@@ -118,10 +119,66 @@ export class Bandit {
     this.act=k;
     if(k===3)this.leap={age:-1};
     else if(k)this.leap=null;
+    if(k===5&&!(this.fling?.age<.2))this.fling={age:-1};
+    else if(k===1||k===3||k===7)this.fling=null;
     if(k===2){this.touchdown=clampTo(-this.fell/11,.25,1);this.sqv-=clampTo(-this.fell*.28,.5,4.2);this.launch=0}
     else if(k===4)this.sqv+=1.5;
     else if(k){this.sqv+=k===6?4:k===1?2.2:2.8;this.launch=k===1?.65:1}
     return k;
+  }
+  strike(who){
+    if(!who||this.touch?.age<.25)return;
+    this.touch={who,age:0,at:who.root.position.clone()};this.watch={who,age:0};
+    who.sqv+=1.6;
+  }
+  seek(list){
+    let best=2.7,at=null;
+    if(this.hot)for(const o of list){
+      if(o===this||o.hot||!o.root.visible)continue;
+      const d=o.root.position.distanceTo(this.root.position);
+      if(d<best){best=d;at=o.root.position}
+    }
+    this.prey=at;this.near=best;
+    this.chaser=this.hot?null:this.chasedBy(list);
+  }
+  chasedBy(list){
+    const {hypot}=Math,me=this.moving,go=me?hypot(me.x,me.y,me.z):0;
+    let best=8,who=null;
+    if(go<2.5)return null;
+    for(const o of list){
+      if(o===this||!o.hot||!o.root.visible||!o.moving)continue;
+      const x=o.root.position.x-this.root.position.x,y=o.root.position.y-this.root.position.y,z=o.root.position.z-this.root.position.z,d=hypot(x,y,z);
+      if(d>=best||d<.5)continue;
+      const behind=-(x*me.x+y*me.y+z*me.z)/(d*go),after=-(x*o.moving.x+y*o.moving.y+z*o.moving.z)/d;
+      if(behind>.35&&after>1.5){best=d;who=o}
+    }
+    return who;
+  }
+  lookBack(dt,yaw,turn){
+    const {abs,sin,cos}=Math,angle=v=>Math.atan2(sin(v),cos(v)),now=this.clock??Date.now(),slot=Math.floor(now/1400),n=Math.abs(sin(slot*12.9898+(this.num||0)*78.233)*43758.5453)%1;
+    let k=this.glance;
+    if(k&&((k.age+=dt)>.95||!k.who.root.visible||!k.who.hot))k=this.glance=null;
+    if(!k&&this.chaser&&!this.watch&&this.rolled!==slot&&abs(turn)<1.2){
+      this.rolled=slot;
+      if(n<.45){
+        const p=this.chaser.root.position,b=angle(Math.atan2(p.x-this.root.position.x,p.z-this.root.position.z)-yaw);
+        k=this.glance={who:this.chaser,age:0,side:abs(b)>2.9?(n<.225?-1:1):Math.sign(b)||1};
+      }
+    }
+    return k;
+  }
+  landing(s){
+    const g=s.guide;
+    if(g?.seen){
+      const left=Math.max(0,g.at-(s.time||0)),y=s.p.y+s.v.y*left-11.5*left*left,c=perch(g.tx,y,g.tz);
+      return c?{c,left,x:g.tx,z:g.tz}:null;
+    }
+    if(s.v.y>1.5)return null;
+    for(let t=0;t<.3;t+=.05){
+      const x=s.p.x+s.v.x*t,y=s.p.y+s.v.y*t-11.5*t*t,z=s.p.z+s.v.z*t,c=perch(x,y,z);
+      if(c)return {c,left:t,x,z};
+    }
+    return null;
   }
   idlePose(p,s,dt){
     const t=this.age, sin=Math.sin;
@@ -187,7 +244,8 @@ export class Bandit {
       const offset=angle(s.yaw-view);
       desired=view+sin(offset)*.78*clamp(speed/2,0,1);
       if(climb){
-        desired=pinch?Math.atan2(-s.n.x,-s.n.z):view;
+        const into=Math.atan2(-s.n.x,-s.n.z);
+        desired=pinch?into:s.duo?view+clamp(angle(into-view),-.62,.62):view;
       }
     }
     const juke=grounded&&!s.preview?s.juke:null;
@@ -216,6 +274,14 @@ export class Bandit {
       leap.side=abs(at.x)>.24?Math.sign(at.x):0;
       leap.wall=at.setY(0).normalize().clone();
     }else leap.age+=dt;
+    if(s.mode!=='air')this.fling=null;
+    else if(s.shove&&this.fling?.key!==s.shove)this.fling={age:-1,key:s.shove};
+    const fling=this.fling;
+    if(fling){
+      if(fling.age<0){fling.age=0;fling.at=new THREE.Vector3().copy(s.h);fling.hand=s.hand||1}
+      else fling.age+=dt;
+    }
+    const land=s.mode==='air'&&!s.preview&&!leap&&!s.soar?this.landing(s):null;
     const active=grounded||s.mode==='air'&&abs(s.v.y)<2&&this.air<.06;
     this.air=grounded?0:this.air+dt;
     this.run=blend(this.run,clamp((speed-3.7)/2.6,0,1),1-Math.exp(-9*dt));
@@ -237,9 +303,9 @@ export class Bandit {
     g.root.updateMatrixWorld(true);
     const pace=this.run,drive=this.drive;
     const bough=grounded&&!s.preview?perch(s.p.x,s.p.y,s.p.z):null;
-    const cycle=blend(2.5,5.6,pace)*(bough?.52:1), contact=blend(.42,bough?.34:.25,pace);
-    const grab=(v,sign)=>{
-      const {a:A,b:E,r}=bough,x=E[0]-A[0],y=E[1]-A[1],z=E[2]-A[2],l=hypot(x,z);
+    const pro=bough||juke?0:pace,cycle=blend(2.5,bough?5.6:2.95,pace)*(bough?.52:1), contact=blend(.42,bough?.34:.27,pace);
+    const grab=(v,sign,on=bough)=>{
+      const {a:A,b:E,r}=on,x=E[0]-A[0],y=E[1]-A[1],z=E[2]-A[2],l=hypot(x,z);
       const k=clamp(((v.x-A[0])*x+(v.z-A[2])*z)/(l*l),0,1),face=x*sin(yaw)+z*cos(yaw)<0?-1:1;
       const side=abs(x*sin(yaw)+z*cos(yaw))>l*.5?sign*face*r*.7:0;
       v.x=A[0]+x*k+z/l*side;v.z=A[2]+z*k-x/l*side;v.y=A[1]+y*k+r*(side?.72:1);
@@ -258,10 +324,10 @@ export class Bandit {
     const float=clamp((this.air-.025)*10,0,1);
     const breath=sin(this.age*2.7);
     this.shadow(s);
-    pose.y=(.006*breath-.036)*(1-drive)+drive*(-.021+pace*(.17+.075*cos(2*wave-4*PI*(contact*.5+.25)))-(.022*(1-pace))*sin(2*wave+.2));
+    pose.y=(.006*breath-.036)*(1-drive)+drive*(-.021+pace*((bough?.17:.095)+(bough?.075:.022)*cos(2*wave-4*PI*(contact*.5+.25)))-(.022*(1-pace))*sin(2*wave+.2));
     pose.torso=[
       clamp(lookLean+drive*sz*(4+6*pace+2*cos(2*wave))+(fall*7-rise*5)*float,-12,16),
-      -drive*(12+6*pace)*cos(wave+.24),
+      -drive*(12+6*pace+6*pro)*cos(wave+.24),
       drive*(-load*8-sx*11-clamp(turn*18,-13,13))+breath*1.1
     ];
     pose.y+=grounded?squash*.5:0;
@@ -275,17 +341,56 @@ export class Bandit {
       const grip=this.root.worldToLocal(new THREE.Vector3().copy(s.h)),up=Math.max(.2,grip.y);
       pose.torso=[clamp(Math.atan2(grip.z,up)*36,-40,40),(s.hand||1)*16,clamp(-Math.atan2(grip.x,up)*30,-26,26)];
     }
+    const touch=this.touch;
+    if(touch){
+      touch.age+=dt;
+      if(touch.who.root.visible&&touch.who.root.position.distanceTo(this.root.position)<2.6)touch.at.copy(touch.who.root.position);
+      if(touch.age>.5||reset)this.touch=null;
+    }
+    const prey=touch?touch.at:this.prey;
+    let wish=0;
+    const reachAt=this.reachAt??=new THREE.Vector3(0,.4,.6);
+    if(prey&&!juke&&!act&&!s.preview){
+      const to=g.root.worldToLocal(prey.clone().setY(prey.y+.12)),flat=hypot(to.x,to.z)||1;
+      to.x-=to.x/flat*.2;to.z-=to.z/flat*.2;
+      if(touch||to.z>-.25*flat){
+        reachAt.copy(to);
+        wish=touch?1-smooth(clamp((touch.age-.3)/.2,0,1)):smooth(clamp((2.5-this.near)/1.1,0,1))*.9;
+        const wall=climb&&!pinch?s.hand||1:0;
+        if(wall)this.tagHand=-wall;
+        else if((this.tagging||0)<.08)this.tagHand=abs(to.x)>.12?Math.sign(to.x):-(s.hand||1);
+        else if(!touch&&to.x*this.tagHand<-.35)this.tagHand*=-1;
+      }
+    }
+    this.tagging=(this.tagging||0)+(wish-(this.tagging||0))*(1-Math.exp(-(touch?34:9)*dt));
+    const tagging=this.tagging;
+    if(tagging>.01){
+      const push=touch?1:.55;
+      pose.torso[1]=blend(pose.torso[1],-this.tagHand*15,tagging*push);
+      pose.torso[0]=blend(pose.torso[0],6,tagging*push);
+    }
+    const feint=s.preview?null:s.feint,feintDir=new THREE.Vector3();
+    this.feintAge=feint?(this.feintAge||0)+dt:0;
+    if(feint){
+      const l=hypot(s.v.x,s.v.z);
+      if(l>.4)this.feintWay={x:s.v.x/l,z:s.v.z/l};
+      const w=feint.x!==undefined?feint:this.feintWay||{x:sin(yaw),z:cos(yaw)};
+      feintDir.set(w.x*cos(yaw)-w.z*sin(yaw),0,w.x*sin(yaw)+w.z*cos(yaw));
+      if(feint.kind==='branch'){pose.torso[0]=9;pose.torso[2]=-feintDir.x*9;pose.y=-.06}
+    }
     let anchor,elapsed=0,progress=0;
     if(climb){
       anchor=beat?.anchor||(!beat?s.h:null);
-      if(this.lastHand!==s.hand||!this.climbing||!beat&&Math.abs(s.h.y-(this.lastGrip??s.h.y))>.12)this.pullStart=this.age;
+      if(this.lastHand!==s.hand||!this.climbing||!beat&&Math.abs(s.h.y-(this.lastGrip??s.h.y))>.12){this.pullStart=this.age}
+      if(beat?beat!==this.lastBeat:this.pullStart===this.age)this.pulls=(this.pulls||0)+1;
+      this.lastBeat=beat;
       elapsed=beat?Math.max(0,beat.duration-(beat.at-s.time)):this.age-this.pullStart;
       progress=clamp(elapsed/(beat?.duration||.42),0,1);
       const shift=(s.hand||1)*cos(progress*PI);
       pose.torso=[(pinch?0:3)+lookLean+5*sin(progress*PI),pinch?0:shift*19,pinch?0:-shift*13];
       pose.y=-.035*cos(progress*2*PI);
     }
-    const beside=this.beside=climb&&!pinch?wallSide(s.n,view,this.beside):0;
+    const beside=this.beside=climb&&!pinch&&!s.duo?s.hand||1:0;
     const from=beside&&anchor?this.root.worldToLocal(new THREE.Vector3().copy(anchor)):null;
     const crossing=!!from&&from.x*beside<-.12;
     const lean=crossing?.42*beside*sin(PI*clamp(progress*1.1,0,1)):beside?.15*beside*sin(2*PI*progress):leap?-.5*leap.side*sin(PI*clamp(leap.age/.5,0,1)):grounded&&!juke?-drive*(.07+.13*pace)*cos(wave+.24):0;
@@ -293,11 +398,11 @@ export class Bandit {
     this.lastHand=s.hand;this.climbing=climb;this.lastGrip=climb?s.h.y:null;
     for(const side of ['L','R']){
       const sign=side==='L'?1:-1,a=pose[side];
-      const ph=this.phase+(sign===1?0:.5),u=ph%1;
+      const ph=this.phase+(sign===1?0:.5-.07*pro),u=ph%1;
       const sweep=clamp((u-contact)/(1-contact),0,1),lift=sin(PI*sweep);
-      const span=cycle*contact,reach=span*blend(.55,.42,pace);
+      const span=cycle*contact,reach=span*blend(.55,bough?.42:.36,pace);
       const along=u<contact?reach-u*cycle:reach-span+span*smooth(sweep);
-      const lateral=sign*(.31+(.085+.17*pace)*lift+.04*pace)-sx*.08;
+      const lateral=sign*(.31+(.085+.17*pace)*lift+.04*pace-.1*pro)-sx*.08;
       const scale=g.root.scale.x;
       const foot=new THREE.Vector3((lateral+sx*along*.65)/scale,0,(.095+sz*along)/scale);
       g.root.localToWorld(foot);
@@ -325,18 +430,25 @@ export class Bandit {
       if(!rest.isVector3)rest=new THREE.Vector3(sign*.285,rest,.12);
       else if(!bough)rest.set(sign*.285,rest.y,.12);
       a.t=[blend(rest.x,local.x,drive),blend(rest.y,local.y+lift*(bough?.17+.1*pace:.19+.2*pace),drive),blend(rest.z,local.z,drive)];
+      if(pro>.01&&grounded&&u>=contact){
+        const back=reach-span,ahead=smooth(clamp((sweep-.3)/.7,0,1)),trail=.42*sin(PI*clamp(sweep/.6,0,1));
+        const go=back+(reach-back)*ahead-trail,out=sign*(.24+.44*sin(PI*Math.min(1,sweep*.95)));
+        const up=.44*sin(PI*clamp((sweep-.08)/.92,0,1)),k=pro*drive;
+        a.t=[blend(a.t[0],(out*sz+sx*go*.75)/scale,k),blend(a.t[1],local.y+up,k),blend(a.t[2],(.06+sz*go-out*sx*.3)/scale,k)];
+      }
       if(this.camping>.01){
         const c=this.camping;
         a.t=[blend(a.t[0],sign*.235,c),blend(a.t[1],a.t[1]-.01,c),blend(a.t[2],.2,c)];
       }
       a.p=[sign*(.53+.7*lift*(.3+pace)),-.32+(.34+.45*pace)*lift,-1+.35*pace*lift];
+      if(pro>.01)a.p=[blend(a.p[0],sign*(.75+.35*lift),pro),blend(a.p[1],-.2+.95*lift,pro),blend(a.p[2],-.75+.4*lift,pro)];
       a.d=[[sign*.16+sx*.24,.18*lift-.13*(1-drive),1],[0,-1,.16*lift]];
       a.f=a.i=.18*(1-drive)+.32*lift;
       if(s.mode==='air'){
         const arc=sign*cos(wave);
         const flight=[sign*(.34+.14*fall+.037*arc),.04+.095*rise-.084*fall+.074*arc,.16+.19*arc+.11*fall];
         if(this.launch>0){
-          const kick=smooth(this.launch),push=this.act===7?[sign*.3,-.26,.2]:this.act===5?(sign===(s.hand||1)?[sign*.27,-.5,-.16]:[sign*.5,.3,.3]):this.act===1?[sign*.35,-.44,-.1]:[sign*.44,-.02,-.16];
+          const kick=smooth(this.launch),mount=smooth(clamp((1-this.launch)/.55,0,1)),push=this.act===7?[sign*.3,blend(.3,-.5,mount),blend(.44,.02,mount)]:this.act===5?(sign===(s.hand||1)?[sign*.27,-.5,-.16]:[sign*.5,.3,.3]):this.act===1?[sign*.35,-.44,-.1]:[sign*.44,-.02,-.16];
           for(let i=0;i<3;i++)flight[i]=blend(flight[i],push[i],kick);
         }
         const panic=Math.max(smooth(this.slip),clamp((-s.v.y-9)/7,0,.75));
@@ -356,14 +468,14 @@ export class Bandit {
       let pinned=false,strike=0;
       if(climb){
         const near=beside===sign;
-        const planting=pinch||!crossing&&(beside?near&&progress<.5:sign!==s.hand);
+        const planting=pinch||!crossing&&(beside?near&&progress<.42:sign!==s.hand);
         const goal=pinch&&sign===1?(anchor?.second||mirror(s,anchor)):anchor;
         const hold=goal&&planting&&Math.hypot(s.p.x-goal.x,s.p.y-goal.y+.14,s.p.z-goal.z)<1.02;
-        const u=pinch?clamp((progress-.35)/.65,0,1):near?clamp((progress-.5)/.5,0,1):planting?0:progress;
+        const u=pinch?clamp((progress-.35)/.65,0,1):near?clamp((progress-.42)/.58,0,1):planting?0:progress;
         const arc=sin(PI*u);
         const target=pinch&&sign===1?(s.second||mirror(s,s.h)):s.h;
         const next=target&&beat?g.root.worldToLocal(new THREE.Vector3().copy(target)).toArray():[sign*.26,.33,.35];
-        const high=smooth(clamp(u/.6,0,1));
+        const high=smooth(clamp(u/.6,0,1)),tuck=near?smooth(clamp(u/.42,0,1)):0,out=smooth(clamp((u-.34)/.6,0,1));
         strike=planting&&!pinch?0:clamp((u-.72)/.28,0,1)**2;
         if(target&&beat){
           if(pinch)next[0]*=1.25-.25*strike;
@@ -372,18 +484,25 @@ export class Bandit {
           next[1]+=.05*(1-strike);
         }
         a.t=[blend(sign*.27,next[0],high)+sign*.2*arc,blend(-.42,next[1],high),blend(.1,next[2],high)];
+        if(near&&!planting){
+          const style=(this.pulls||0)%4,top=[.8,.46,.7,.58][style],wide=[.42,.52,.36,.48][style];
+          const bent=[blend(sign*.27,sign*.36,tuck),blend(-.46,.1,tuck),blend(.04,.22,tuck)];
+          const lifted=smooth(clamp((u-.24)/.38,0,1)),hit=smooth(clamp((u-.7)/.3,0,1));
+          a.t=bent.map((v,i)=>blend(blend(v,[sign*wide,top,.2][i],lifted),next[i],hit));
+        }
         if(planting&&!pinch){
-          a.t=[sign*.25,-.56,.1];
+          a.t=[sign*.27,-.52,near?.02:.1];
         }
         if(beside&&!near){
           const w=2*PI*progress,idle=progress>=1?sin(this.age*4.6):0;
-          a.t=[sign*(.45+.13*sin(w+.5)+.02*idle),.03+.27*sin(w)+.045*idle,.13+.21*cos(w)+.03*idle];
+          const loose=(this.pulls||0)%3;
+          a.t=[sign*([.4,.5,.36][loose]+.05*sin(w+.7)+.015*idle),[-.32,-.16,-.26][loose]+.1*sin(w+.3)+.03*idle,[.02,.1,-.12][loose]+.1*cos(w)+.025*idle];
         }
         if(hold){
           const fixed=g.root.worldToLocal(new THREE.Vector3().copy(goal));
           a.t=fixed.toArray();pinned=true;
         }
-        a.p=[sign,hold?-.1:.1,-.6];a.f=a.i=hold?.04:arc*.32;
+        a.p=[sign,hold?(near?.35*(1-progress*1.6):-.1):near&&!planting?.15+.5*tuck*(1-.5*out):.1,-.6];a.f=a.i=hold?.04:arc*.32;
         if(crossing){
           const rising=smooth(clamp((progress-.18)/.5,0,1)),tuck=sin(PI*clamp(progress/.62,0,1));
           if(sign===beside){
@@ -406,7 +525,7 @@ export class Bandit {
         a.d=[[0,1,.04],pinch?[-sign,0,.35]:near||crossing?[sign,0,.1]:[0,0,1]];
         if(beside&&!near&&!crossing){
           const w=2*PI*progress;
-          a.p=[sign,.15+.45*sin(w-.4),-.75];a.f=a.i=.24+.2*cos(w);a.d=[[sign*.35,.35*sin(w),1],[sign*-.25,-1,.2*cos(w)]];
+          a.p=[sign,.12+.22*sin(w-.4),-.75];a.f=a.i=.26+.1*cos(w);a.d=[[sign*.3,-.35+.25*sin(w),1],[sign*-.3,-1,.1*cos(w)]];
         }
       }else if(s.mode==='swing'||beat?.kind==='catch'&&beat.input){
         if(sign===(s.mode==='swing'?s.hand:-s.branchHand)){
@@ -418,6 +537,32 @@ export class Bandit {
         }
       }else if(s.contact?.until>=s.time&&sign===s.contact.hand){
         a.t=g.root.worldToLocal(new THREE.Vector3().copy(s.contact)).toArray();
+      }
+      if(s.mode==='air'&&!leap&&(fling||land)&&beat?.kind!=='catch'){
+        const since=fling?fling.age:.5,lead=fling?.hand||s.hand||1,left=land?land.left:1;
+        const ready=smooth(clamp((.25-left)/.19,0,1));
+        const spread=[sign*(.58+.03*sin(this.age*3+sign)),-.1+.1*rise-.03*fall,.14];
+        let to=spread,lift=.3;
+        if(sign===lead&&fling){
+          const far=hypot(s.p.x-fling.at.x,s.p.y+.14-fling.at.y,s.p.z-fling.at.z);
+          if(since<.24&&far<1){to=g.root.worldToLocal(fling.at.clone()).toArray();pinned=since>.03;lift=-.1}
+          else{
+            const back=smooth(clamp((since-.16)/.26,0,1));
+            to=[sign*.3,-.44,-.24].map((v,i)=>blend(v,spread[i],back));lift=blend(-.2,.3,back);
+          }
+        }else{
+          const cock=smooth(clamp(since/.24,0,1));
+          to=spread.map((v,i)=>blend(v,[sign*.55,.24,.27][i],cock));lift=.3+.35*cock;
+        }
+        if(land&&ready>0&&!pinned){
+          const spot=new THREE.Vector3(land.x+cos(yaw)*sign*.26+sin(yaw)*.1,0,land.z-sin(yaw)*sign*.26+cos(yaw)*.1);
+          grab(spot,sign,land.c).y+=.03;g.root.worldToLocal(spot);
+          const from=new THREE.Vector3(sign*.17,.4,0),dir=spot.sub(from);
+          dir.setLength(Math.min(dir.length(),.8)).add(from);
+          const amount=ready*(sign===-lead?1:.6);
+          to=to.map((v,i)=>blend(v,dir.getComponent(i),amount));lift=blend(lift,-.05,amount);
+        }
+        a.t=to;a.p=[sign,lift,-.6];a.d=[[sign*.25,-.12,1],[0,-1,.1]];a.f=a.i=.14-.09*ready;
       }
       if(leap){
         const t=leap.age,push=!leap.side||sign===leap.side,w=leap.wall;
@@ -459,6 +604,33 @@ export class Bandit {
         a.t=[...e.t];a.p=[...e.p];a.f=e.f;a.i=e.i;a.th=e.th||0;
         if(e.d)a.d=e.d.map(v=>[...v]);
       }
+      if(feint){
+        const age=this.feintAge,go=smooth(clamp(age/.1,0,1)),lead=s.hand>0?-1:1;
+        if(feint.kind==='branch'){
+          if(sign===lead)a.t=[blend(sign*.4,feintDir.x*.6+sign*.12,go),blend(0,.42,go),blend(.1,feintDir.z*.72,go)];
+          else a.t=g.root.worldToLocal(new THREE.Vector3().copy(s.h)).toArray();
+          a.p=[sign,sign===lead?.45:.1,-.6];
+        }else{
+          const wall=wallSide(s.n,view,0)||s.hand||1,far=hypot(s.p.x-s.h.x,s.p.y+.14-s.h.y,s.p.z-s.h.z);
+          if(feint.kind==='drop'){const w=age*24+sign;a.t=[sign*(.46+.05*sin(w)),blend(.2,.66,go)+.05*cos(w),.16];}
+          else if(sign===wall)a.t=far<1.05?g.root.worldToLocal(new THREE.Vector3().copy(s.h)).toArray():[sign*.68,.22,.05];
+          else a.t=[blend(sign*.45,sign*.72,go),blend(-.1,.42,go),blend(.1,.34,go)];
+          a.p=[sign,.3,-.6];
+        }
+        a.d=[[sign*.4,.2,1],[0,-1,.1]];a.f=a.i=.06;pinned=false;
+      }
+      if(tagging>.01&&sign===this.tagHand){
+        const from=new THREE.Vector3(sign*.17,.38,.02),dir=reachAt.clone().sub(from),len=dir.length()||1;
+        const pull=touch?smooth(clamp((touch.age-.2)/.22,0,1)):0,open=touch?1-.45*pull:.72;
+        dir.multiplyScalar(Math.min(len,.86*open)/len).add(from);
+        if(touch)dir.y+=.05*sin(PI*clamp(touch.age/.12,0,1))-.16*pull;
+        const flat=reachAt.clone().sub(from).normalize();
+        a.t=a.t.map((v,i)=>blend(v,dir.getComponent(i),tagging));
+        a.p=a.p.map((v,i)=>blend(v,[sign*.8,-.15,-.5][i],tagging));
+        a.d=[[flat.x,flat.y+.25,flat.z],[-sign*.25,-.75,.55]];
+        a.f=blend(a.f,touch&&touch.age<.2?.02:.16,tagging);a.i=blend(a.i,.02,tagging);
+        pinned=false;
+      }
       const last=this.lastPose?.[side],track=(this.tracks??={})[side]??={v:[0,0,0],off:[0,0,0],planted:false};
       const planted=pinned||!juke&&!act&&grounded&&!!this.palms[side]&&u<contact&&drive>.65;
       if(!last){track.v.fill(0);track.off.fill(0)}
@@ -471,7 +643,7 @@ export class Bandit {
             track.v[i]=clamp((a.t[i]-last.t[i])/Math.max(dt,.004),-5,5)*.6;
           }
         }else{
-          const w=climb?36+75*strike:act?40:juke?44:grounded?46:leap?32:26,goal=a.t,at=[...last.t];
+          const w=feint?46:tagging>.3&&sign===this.tagHand?(touch?58:26):s.mode==='air'&&(fling||land)?38:climb?36+75*strike:act?40:juke?44:grounded?46+16*pro:leap?32:26,goal=a.t,at=[...last.t];
           for(let left=dt;left>1e-6;left-=1/240){
             const h=Math.min(left,1/240);
             for(let i=0;i<3;i++){track.v[i]+=((goal[i]-at[i])*w*w-1.6*w*track.v[i])*h;at[i]+=track.v[i]*h}
@@ -499,14 +671,47 @@ export class Bandit {
     }
     if(!s.preview&&!act){
       pose.torso[0]=clamp(pose.torso[0],-10,9);
-      pose.torso[1]=clamp(pose.torso[1],-15,15);
+      pose.torso[1]=clamp(pose.torso[1],-15-8*pro,15+8*pro);
       pose.torso[2]=clamp(pose.torso[2],-9,9);
     }
-    this.lastPose=pose;
+    if(!act&&this.glancing>.01&&this.glance)pose.torso[1]=clamp(pose.torso[1]+9*this.glance.side*this.glancing,-20,20);
+    this.lastPose=this.snow?clonePose(pose):pose;
+    snowPose(this,s,pose);
     g.applyPose(pose);
+    followSnow(this,this.root.parent);
     g.b.head.scale.setScalar(this.headless?.001:1);
     if(!s.preview&&!act&&Number.isFinite(s.viewYaw)){
-      const q=new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch,view+spin-yaw,0,'YXZ'));
+      const seen=this.watch;
+      if(seen&&((seen.age+=dt)>1.3||!seen.who.root.visible||seen.who.root.position.distanceTo(this.root.position)>9))this.watch=null;
+      const eyeOn=this.watch?this.watch.who.root.position:this.prey;
+      let turnTo=angle(view+spin-yaw),tiltTo=pitch,care=0;
+      if(eyeOn){
+        const ex=eyeOn.x-this.root.position.x,ey=eyeOn.y-this.root.position.y,ez=eyeOn.z-this.root.position.z,flat=hypot(ex,ez);
+        const bearing=angle(Math.atan2(ex,ez)-yaw);
+        if(flat>.15)this.stare={yaw:clamp(bearing,-1.35,1.35),pitch:clamp(-Math.atan2(ey,flat),-.9,.9)};
+        care=this.watch?1-smooth(clamp((this.watch.age-.95)/.35,0,1)):abs(bearing)<2?smooth(clamp((2.7-this.near)/1,0,1)):0;
+      }
+      this.staring=(this.staring||0)+(care-(this.staring||0))*(1-Math.exp(-(this.watch?18:8)*dt));
+      if(this.staring>.01&&this.stare){
+        turnTo+=angle(this.stare.yaw-turnTo)*this.staring;
+        tiltTo=blend(tiltTo,this.stare.pitch,this.staring);
+      }
+      this.moving={x:s.v.x,y:s.v.y,z:s.v.z};
+      const back=this.lookBack(dt,yaw,turnTo);
+      let turned=0;
+      if(back){
+        const at=back.who.root.position,ex=at.x-this.root.position.x,ey=at.y-this.root.position.y,ez=at.z-this.root.position.z,flat=hypot(ex,ez);
+        let b=angle(Math.atan2(ex,ez)-yaw)*back.side;
+        if(b<-1)b+=2*PI;
+        this.over={yaw:back.side*(flat<.4?1.2:clamp(b,0,1.9)),pitch:clamp(-Math.atan2(ey,Math.max(flat,.3)),-.7,.7)};
+        turned=1-smooth(clamp((back.age-.6)/.3,0,1));
+      }
+      this.glancing=(this.glancing||0)+(turned-(this.glancing||0))*(1-Math.exp(-15*dt));
+      if(this.glancing>.01&&this.over){
+        turnTo+=(this.over.yaw-turnTo)*this.glancing;
+        tiltTo=blend(tiltTo,this.over.pitch,this.glancing);
+      }
+      const q=new THREE.Quaternion().setFromEuler(new THREE.Euler(tiltTo,turnTo,0,'YXZ'));
       g.b.head.quaternion.copy(g.b.torso.quaternion).invert().multiply(q);
     }
   }

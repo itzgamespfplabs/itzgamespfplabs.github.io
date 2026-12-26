@@ -1,7 +1,7 @@
 let ac, out; export let quiet = localStorage.getItem('cc-mute') === '1';
 export const hush = () => { quiet = !quiet; if(out)out.gain.value=quiet?0:.32;syncForest(); localStorage.setItem('cc-mute', quiet ? '1' : '0'); return quiet; };
 export function wake() { if (!ac) { ac = new AudioContext(); out = ac.createGain(); out.gain.value = quiet?0:0.32; out.connect(ac.destination); } if (ac.state === 'suspended') ac.resume(); }
-const files={tagged:'tagged.mp3',everyone:'everyone-tagged.wav',keyboard:'keyboard.ogg',wood:'wood.wav',concrete:'concrete.mp3',snow:'snow.wav',bark:'bark.wav',slide:'slide.wav'};
+const files={tagged:'tagged.mp3',everyone:'everyone-tagged.wav',keyboard:'keyboard.ogg',wood:'wood.wav',concrete:'concrete.mp3',snow:'snow.wav',bark:'bark.wav',slide:'slide.wav',metal:'metal.wav'};
 const clips=new Map();
 for(const [id,file] of Object.entries(files)){
   const bytes=fetch('sfx/'+file).then(r=>r.arrayBuffer());
@@ -20,8 +20,35 @@ export function prepare(){
   wake();
   for(const clip of clips.values())clip.ready??=clip.bytes.then(b=>ac.decodeAudioData(b)).catch(()=>null);
 }
-export async function sample(id,level=1){
+const ear={x:0,y:0,z:0};
+function vector(obj,key,x,y,z){
+  const time=ac.currentTime;
+  obj[key+'X'].setTargetAtTime(x,time,.012);
+  obj[key+'Y'].setTargetAtTime(y,time,.012);
+  obj[key+'Z'].setTargetAtTime(z,time,.012);
+}
+export function listen(camera,p){
+  if(!ac)return;
+  ear.x=p.x;ear.y=p.y+.3;ear.z=p.z;
+  camera.updateMatrixWorld();
+  const e=camera.matrixWorld.elements,l=ac.listener;
+  if(l.forwardX){
+    vector(l,'position',ear.x,ear.y,ear.z);
+    vector(l,'forward',-e[8],-e[9],-e[10]);
+    vector(l,'up',e[4],e[5],e[6]);
+  }else{
+    l.setPosition(ear.x,ear.y,ear.z);
+    l.setOrientation(-e[8],-e[9],-e[10],e[4],e[5],e[6]);
+  }
+}
+export async function sample(id,level=1,point=null){
   if(quiet)return;
+  const pos=point&&[point.x,point.y,point.z];
+  if(pos){
+    const distance=Math.hypot(pos[0]-ear.x,pos[1]-ear.y,pos[2]-ear.z);
+    if(distance>=28)return;
+    level*=Math.min(1,(28-distance)/10);
+  }
   const clip=clips.get(id);
   if(!clip)return;
   if(!clip.ready)prepare();
@@ -29,5 +56,19 @@ export async function sample(id,level=1){
   if(!buffer||quiet)return;
   const source=ac.createBufferSource(), gain=ac.createGain();
   source.buffer=buffer;gain.gain.value=level;
-  source.connect(gain).connect(out);source.start();
+  source.connect(gain);
+  if(pos&&ac.createPanner){
+    const pan=ac.createPanner();
+    pan.panningModel='HRTF';
+    pan.distanceModel='inverse';
+    pan.refDistance=2.6;
+    pan.maxDistance=28;
+    pan.rolloffFactor=1.15;
+    if(pan.positionX){
+      pan.positionX.value=pos[0];pan.positionY.value=pos[1];pan.positionZ.value=pos[2];
+    }else pan.setPosition(...pos);
+    gain.connect(pan).connect(out);
+    source.onended=()=>{source.disconnect();gain.disconnect();pan.disconnect()};
+  }else gain.connect(out);
+  source.start();
 }

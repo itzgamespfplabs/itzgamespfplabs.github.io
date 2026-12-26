@@ -1,3 +1,4 @@
+import { makeSky } from './sky.js';
 import * as THREE from '../../lib/three.module.js';
 import { install, extend, cols, trees, lamps, pads, ropes, ground, rng, RW } from './world.js';
 import { halo } from './bandit.js';
@@ -30,6 +31,7 @@ async function loadMap(){
     const ref=data.boardSurface, assoc=glb.parser.associations.get(m);
     if(ref&&assoc?.meshes===ref.mesh&&assoc.primitives===ref.primitive&&m.material.name===ref.material)paintedBoard=m;
     const g=m.geometry,attr=g.attributes.position;
+    const slidePart=assoc?.meshes===238&&/^UnityTempFile-079ebb8b8bc2eff419d3a6256c135990_s(3|16)$/.test(m.material.name);
     m.receiveShadow=true;
     m.material.side=THREE.DoubleSide;
     m.material.metalness=0;
@@ -55,7 +57,7 @@ async function loadMap(){
       }
       const mat=m.material.name;
       const doubleWall=Math.abs(a.x-24.7)<4 && Math.abs(a.z-11.15)<3.4 && Math.abs(n.y)<.2;
-      const surface=doubleWall?'wood':mat===data.branchMaterial?'bark':
+      const surface=slidePart?'metal':doubleWall?'wood':mat===data.branchMaterial?'bark':
         /pitgroundwinter|079ebb.*_s14$/.test(mat)&&Math.abs(n.y)>.48?'snow':
         /90ade|wood|platform/i.test(mat)||mat.endsWith('_s1')&&Math.abs(n.y)>.65&&Math.min(a.y,b.y,c.y)>3?'wood':'concrete';
       const cliff=mat.includes('dc7a6dd')&&mat.endsWith('_s1')&&!doubleWall&&Math.abs(n.y)<.55;
@@ -68,16 +70,15 @@ async function loadMap(){
 }
 export async function makeScene(small) {
   const scene = new THREE.Scene(), R = rng(9), mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), id = new M4();
-  const sky = new THREE.Mesh(new THREE.SphereGeometry(180, 24, 16), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, vertexShader: 'varying vec3 d;void main(){d=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'varying vec3 d;void main(){vec3 n=normalize(d);float h=n.y;vec3 a=vec3(.94,.6,.45),b=vec3(.72,.36,.5),c=vec3(.16,.17,.38);vec3 k=mix(a,b,smoothstep(.0,.28,h));k=mix(k,c,smoothstep(.2,.85,h));float s=max(0.,dot(n,normalize(vec3(-.6,.2,-.75))));k+=vec3(1.,.72,.4)*(pow(s,350.)*1.3+pow(s,9.)*.28);vec2 g=floor(n.xz/(n.y+.35)*70.);float r=fract(sin(dot(g,vec2(12.9,78.2)))*43758.5);k+=step(.994,r)*smoothstep(.35,.8,h)*.7;gl_FragColor=vec4(k,1.);\n#include <colorspace_fragment>\n}' }));
-  scene.add(sky); scene.add(new THREE.HemisphereLight('#ffd9c2', '#4a4a78', 1.75)); const sun = new THREE.DirectionalLight('#ffc58a', 2.7); sun.position.set(-24, 30, -30); sun.castShadow = true; sun.shadow.mapSize.setScalar(small ? 1024 : 2048); Object.assign(sun.shadow.camera, { left: -26, right: 26, top: 26, bottom: -26, near: 1, far: 110 }); sun.shadow.bias = -0.0008; sun.shadow.normalBias = 0.05; scene.add(sun, sun.target);
+  const sun = new THREE.DirectionalLight('#ffc58a', 2.7); sun.position.set(-24, 30, -30); sun.castShadow = true; sun.shadow.mapSize.setScalar(small ? 1024 : 2048); Object.assign(sun.shadow.camera, { left: -26, right: 26, top: 26, bottom: -26, near: 1, far: 110 }); sun.shadow.bias = -0.0008; sun.shadow.normalBias = 0.05; scene.add(sun, sun.target);
+  const cycle=await makeSky(scene,sun);
 
   const q=new URLSearchParams(location.search),local=['localhost','127.0.0.1'].includes(location.hostname);
   const course=local&&q.has('dev')&&q.get('map')==='lantern';
   if(!course)try{
     const forest=await loadMap();
     scene.add(forest.root);
-    scene.add(new THREE.HemisphereLight('#fff8e9','#bfc4da',1.25));
-    return {scene,board:forest.board,tick(t,at){sky.position.copy(at)}};
+    return {scene,board:forest.board,tick(t,at,now,sky){cycle(at,now,sky)}};
   }catch(error){console.warn('Using Lantern Hollow fallback',error)}
   if(course){
     const {curves}=await import('/tools/curves.js'),{tris,points}=curves(THREE,ground,trees);
@@ -110,6 +111,6 @@ export async function makeScene(small) {
 
   const lampG = new THREE.IcosahedronGeometry(1, 0), lampM = new THREE.InstancedMesh(lampG, new THREE.MeshBasicMaterial({ color: '#ffe08a' }), lamps.length), hang = new Build(); lamps.forEach(([x, y, z, r, up], i) => { lampM.setMatrixAt(i, new M4().makeScale(r, r * 1.25, r).setPosition(x, y, z)); const h = halo('#ffb44d', r * 9, 0.42); h.position.set(x, y, z); scene.add(h); if (up) tube(hang, [x, y, z], [x, up, z], 0.02, 0.02, 3, ink, R); }); scene.add(lampM, hang.mesh(mat));
   const board = stand({ x: 0, y: ground(0, 0), z: 0, yaw: 0.8 });
-  return { scene, board, tick(t, at) { sky.position.set(at.x, 0, at.z); const q = 2; sun.target.position.set(Math.round(at.x / q) * q, 2, Math.round(at.z / q) * q); sun.position.copy(sun.target.position).add(A.set(-24, 30, -30)); } };
+  return {scene,board,tick(t,at,now,sky){cycle(at,now,sky)}};
 }
 const A = new V();

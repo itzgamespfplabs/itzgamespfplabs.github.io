@@ -1,3 +1,4 @@
+import {tickSnow,aimSnow} from './snow.js';
 import * as THREE from '../../lib/three.module.js';
 import { makeScene } from './scene.js';
 import { Bandit } from './bandit.js';
@@ -5,10 +6,10 @@ import { Body, EV, T } from './body.js';
 import { inVoid, ground, reach, spawn, surfaceAt } from './world.js';
 import { NEAR, cleanLook } from './room.js';
 import { Board } from './board.js';
-import { MODES, EMOTES, CAMP, pack, readJuke, readEmote } from './motion.js';
+import { MODES, EMOTES, CAMP, pack, readJuke, readEmote, readFeint, DUO } from './motion.js';
 import { isBad, tidy, guest, cleanChat } from './names.js';
 import { online, quick, newCode, HOST } from './net.js';
-import { wake, hush, quiet, prepare, sample, ambience } from './sound.js';
+import { wake, hush, quiet, prepare, sample, ambience, listen } from './sound.js';
 
 const $ = (s) => document.querySelector(s), el = (t, p = {}, ...k) => { const e = Object.assign(document.createElement(t), p); e.append(...k); return e; }, dampK = (k, dt) => 1 - Math.exp(-k * dt), read = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
 const touchy = matchMedia('(pointer:coarse)').matches, root = document.documentElement, from = new URLSearchParams(location.search).get('from');
@@ -51,31 +52,63 @@ function menu(){
 }
 addEventListener('pageshow',e=>{if(e.persisted&&state==='menu'){menu();model.dress(look())}});
 addEventListener('storage',()=>{if(state==='menu'){menu();model.dress(look())}});
-let roomEasy=false;
+let roomEasy=false,skyMode='auto',host=0;
+function setSky(value){
+  skyMode=value||'auto';
+  $('#timeChoice').value=skyMode;
+}
+$('#timeChoice').onchange=e=>{
+  if(mine===host&&host)link?.send({t:'sky',sky:e.target.value});
+};
+$('#timeOpen').onclick=()=>{
+  clearInput();
+  $('#pause').hidden=false;
+  document.exitPointerLock?.();
+};
+function useSnow(){
+  if(!body||!link||typing||wheel.open||bossOpen||!$('#pause').hidden)return;
+  if(performance.now()<freeze||phase==='over')return note('Wait for the round to resume');
+  const held=model.snow?.action==='pick';
+  if(model.snow&&link.now()-model.snow.at<(held?680:580))return;
+  if(!held&&(body.mode!=='ground'||body.surface!=='snow'||body.juke||body.emote||body.camp))return note('Stand on snow to scoop a snowball');
+  link.send({t:'s',s:pack(body)});
+  link.send({t:'snow',action:held?'throw':'pick',...aimSnow(cam,people,mine)});
+}
+$('#snowball').onclick=useSnow;
 const say = (t, bad) => { const m = $('#msg'); m.textContent = t; m.classList.toggle('bad', !!bad); };
 const nameBox = $('#name'); nameBox.value = me.name || ''; nameBox.oninput = () => { const v = nameBox.value; say(isBad(v) ? 'Pick a different name. That one is not allowed.' : '', true); };
 function nameOK() { const n = tidy(nameBox.value); if (!nameBox.value.trim()) { nameBox.value = guest(); me.name = nameBox.value; keep(); return true; } if (isBad(nameBox.value) || isBad(n)) { say('Pick a different name. That one is not allowed.', true); nameBox.focus(); return false; } if (n.length < 2) { say('Your name needs at least 2 letters or numbers.', true); nameBox.focus(); return false; } nameBox.value = n; me.name = n; keep(); return true; }
 
-const label = (name, ink = '#fff') => { const c = document.createElement('canvas'), x = c.getContext('2d'), F = '44px Minecraft, monospace'; x.font = F; c.width = Math.ceil(x.measureText(name).width) + 28; c.height = 64; const y = c.getContext('2d'); y.font = F; y.textBaseline = 'middle'; y.textAlign = 'center'; y.lineWidth = 9; y.lineJoin = 'round'; y.strokeStyle = '#1b1430'; y.strokeText(name, c.width / 2, 32); y.fillStyle = ink; y.fillText(name, c.width / 2, 32); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthWrite: false, transparent: true, fog: false })); s.scale.set((c.width / 64) * 0.34, 0.34, 1); s.position.y = 1.22; return s; };
+const BLUE = '#4aa8ff', label = (name, ink = '#fff', edge = '#1b1430') => { const c = document.createElement('canvas'), x = c.getContext('2d'), F = '44px Minecraft, monospace'; x.font = F; c.width = Math.ceil(x.measureText(name).width) + 28; c.height = 64; const y = c.getContext('2d'); y.font = F; y.textBaseline = 'middle'; y.textAlign = 'center'; y.lineJoin = 'round'; if (light(edge)) { y.lineWidth = 15; y.strokeStyle = '#1b1430'; y.strokeText(name, c.width / 2, 32); } y.lineWidth = 11; y.strokeStyle = edge; y.strokeText(name, c.width / 2, 32); y.fillStyle = ink; y.fillText(name, c.width / 2, 32); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthWrite: false, transparent: true, fog: false })); s.scale.set((c.width / 64) * 0.34, 0.34, 1); s.position.y = 1.22; return s; };
+const fur=n=>'#'+(n&0xffffff).toString(16).padStart(6,'0');
+const light=h=>{const n=parseInt(h.slice(1),16);return (n>>16&255)*.3+(n>>8&255)*.59+(n&255)*.11>150};
+function retag(o,name,color){
+  if(!o.tag)return;
+  o.tag.removeFromParent();o.tag.material.map.dispose();o.tag.material.dispose();
+  o.tag=label(name,'#fff',fur(color));o.bandit.root.add(o.tag);
+}
 function crown(o,on){
   if(!!o.crown===!!on)return;
   if(on){o.crown=label('OWNER','#ffcf3f');o.crown.position.y=o.tag?1.56:1.3;o.bandit.root.add(o.crown)}
   else{o.crown.removeFromParent();o.crown.material.map.dispose();o.crown.material.dispose();o.crown=null}
 }
 function roster(m) {
+  host=m.host||0;
+  $('#timeOpen').hidden=$('#timePanel').hidden=!host||host!==mine;
+  setSky(m.sky);
   roomEasy=m.easy===true;mode = m.mode; phase = m.phase; code = m.code; start = m.start; const t = performance.now(), ids = new Set();
   for (const p of m.players) {
-    ids.add(p.id); let o = people.get(p.id); if (!o) { o = { id: p.id, buf: [], s: null, bandit: p.id === mine ? model : new Bandit(p.look) }; if (p.id !== mine) { o.tag = label(p.name); o.bandit.root.add(o.tag); o.bandit.root.visible = false; scene.add(o.bandit.root); } people.set(p.id, o); }
+    ids.add(p.id); let o = people.get(p.id); if (!o) { o = { id: p.id, buf: [], s: null, bandit: p.id === mine ? model : new Bandit(p.look) }; if (p.id !== mine) { o.tag = label(p.name, '#fff', fur(p.look.c)); o.bandit.root.add(o.tag); o.bandit.root.visible = false; scene.add(o.bandit.root); } people.set(p.id, o); }
+    if(p.snow&&o.bandit.snow?.at!==p.snow)o.bandit.snow={action:'pick',at:p.snow};
     crown(o,p.owner);
     if(o.name&&o.name!==p.name){
-      if(o.tag){o.tag.removeFromParent();o.tag.material.map.dispose();o.tag.material.dispose();o.tag=label(p.name);o.bandit.root.add(o.tag)}
+      retag(o,p.name,p.look.c);
       if(p.id===mine){me.shown=p.name;note('The owner changed your name to '+p.name)}
     }
-    if(o.color!==undefined&&o.color!==p.look.c)o.bandit.dress({...o.bandit.look,c:p.look.c});
-    Object.assign(o, { name: p.name, owner: p.owner === true, color: p.look.c, bot: !!p.bot, hot: p.hot, tags: p.tags, best: p.best, free: p.free, safe: t + p.safe, lock: t + p.lock }); o.bandit.hot = p.hot; if (o.tag) o.tag.material.color.set(p.hot ? '#6ff3ff' : '#ffffff'); if (p.id === mine) freeze = t + p.lock;
+    if(o.color!==undefined&&o.color!==p.look.c){o.bandit.dress({...o.bandit.look,c:p.look.c});retag(o,p.name,p.look.c)}
+    Object.assign(o, { name: p.name, owner: p.owner === true, color: p.look.c, bot: !!p.bot, hot: p.hot, tags: p.tags, best: p.best, free: p.free, safe: t + p.safe, lock: t + p.lock }); o.bandit.hot = p.hot; if (p.id === mine) freeze = t + p.lock;
   }
   for (const [id, o] of people) if (!ids.has(id)) { crown(o, false); if (id !== mine) o.bandit.free(); people.delete(id); }
-  // The actual roster is painted on the map. This text-only equivalent serves screen readers.
   $('#roster-text').textContent='Room '+code+'. '+m.players.map(p=>p.name+(p.hot?' (tagged)':'')).join(', ')+'.';
   board();drawBoss();
 }
@@ -90,10 +123,6 @@ let bannerT; const banner = (t, k = '') => { const b = $('#banner'); b.textConte
 function feed(t) { const l = el('li', { textContent: t }); $('#feed').prepend(l); while ($('#feed').children.length > 4) $('#feed').lastChild.remove(); setTimeout(() => l.remove(), 5000); }
 const muted=new Set();let typing=false,typedAt=0,answerT=0,greeted=false;
 const REFUSED={slow:'Slow down a little.',again:'You already said that.',blocked:'That message is not allowed.'};
-function nameColor(n){
-  const c=[n>>16&255,n>>8&255,n&255],light=(c[0]*.3+c[1]*.59+c[2]*.11)/255,mix=light<.6?(.6-light)/(1-light):0;
-  return `rgb(${c.map(v=>Math.round(v+(255-v)*mix)).join()})`;
-}
 const deviceId=()=>{let d=localStorage.getItem('bb-id');if(!d){d=crypto.randomUUID?.()||'10000000-1000-4000-8000-100000000000'.replace(/[018]/g,c=>(c^crypto.getRandomValues(new Uint8Array(1))[0]&15>>c/4).toString(16));localStorage.setItem('bb-id',d)}return d};
 const banText=until=>until?`You are banned until ${new Date(until).toLocaleString()}.`:'You are banned from this game.';
 let asking=false,tryKey='';
@@ -210,10 +239,20 @@ $('#say').addEventListener('keydown',e=>{
 $('#say').addEventListener('blur',closeChat);
 $('#talk').onclick=openChat;
 function on(m) {
+  if(m.t==='sky'){setSky(m.sky);return}
+  if(m.t==='snow'){
+    const o=people.get(m.id);
+    if(o)o.bandit.snow=m;
+    if(m.action==='pick'){
+      if(m.id===mine)sample('snow',.78);
+      else if(o?.s)sample('snow',.55,o.s.p);
+    }
+    return;
+  }
   if(m.t==='chat'){
     if(m.id===mine)clearTimeout(answerT);
     if(muted.has(m.id))return;
-    return line(String(m.text),String(m.name),nameColor(people.get(m.id)?.bandit.look.c??0xffffff),m.owner===true);
+    return line(String(m.text),String(m.name),BLUE,m.owner===true);
   }
   if(m.t==='note'){if(bossOpen)note(String(m.text));return line(String(m.text))}
   if(m.t==='kicked')return quit(m.ban?banText(m.until):'The owner kicked you from the room.');
@@ -226,7 +265,7 @@ function on(m) {
   if (m.t === 'you') { mine = m.id; me.shown = m.name; code = m.code; } else if (m.t === 'room') roster(m);
   else if (m.t === 'round') { mode = m.mode; if (state === 'play') setTimeout(() => { const p = people.get(mine); if (mode === 'free') return banner('Free roam'); banner(p?.hot ? 'You start lava!' : mode === 'tag' ? 'Tag! Run!' : 'Infection! Run!', p?.hot ? 'hot' : ''); }, 30); }
   else if (m.t === 'over') { banner(`Everyone tagged in ${clock(m.ms)}`);sample('everyone'); }
-  else if (m.t === 'tag') { const a = people.get(m.by), b = people.get(m.id); if (!a || !b) return; feed(`${a.name} tagged ${b.name}`); const d = b.bandit.root.position.distanceTo(cam.position); sample('tagged',m.id===mine?1:Math.min(.5,3/Math.max(1,d))); if (m.id === mine) { banner('Tagged! You are faster now', 'hot'); shake = 1;  } else if (m.by === mine) { banner(mode === 'tag' ? 'Got them! Now run' : 'Got them!'); } }
+  else if (m.t === 'tag') { const a = people.get(m.by), b = people.get(m.id); if (!a || !b) return; a.bandit.strike(b.bandit); feed(`${a.name} tagged ${b.name}`); sample('tagged',m.id===mine?1:.7,m.id===mine?null:b.bandit.root.position); if (m.id === mine) { banner('Tagged! You are faster now', 'hot'); shake = 1;  } else if (m.by === mine) { banner(mode === 'tag' ? 'Got them! Now run' : 'Got them!'); } }
   else if (m.t === 'snap') for (const [id, ...s] of m.s) { if (id === mine) continue; const o = people.get(id); if (!o) continue; o.buf.push({ at: m.n, s }); if (o.buf.length > 20) o.buf.shift(); }
 }
 
@@ -282,6 +321,7 @@ const marker=new THREE.Group();
 const keys = new Set(), stick = { x: 0, y: 0 }; let jumpTouch = false;
 const playKeys = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'];
 addEventListener('keydown', (e) => { if (typing || state !== 'play' || !$('#pause').hidden || (e.repeat&&!keys.has(e.code))) return; if (playKeys.includes(e.code)) e.preventDefault(); if(e.code==='Space'&&!e.repeat&&!keys.has(e.code))taps.push(e.timeStamp);
+if(e.code==='KeyB'&&!e.repeat&&!e.ctrlKey&&!e.metaKey&&!e.altKey){e.preventDefault();return useSnow()}
 if(e.code==='KeyO'&&!e.repeat&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&people.get(mine)?.owner){e.preventDefault();return showBoss(!bossOpen)}
 if(e.code==='KeyT'&&!e.repeat&&!e.ctrlKey&&!e.metaKey&&!e.altKey){e.preventDefault();return openChat()}
 if(e.code==='KeyC'&&!e.repeat&&!e.ctrlKey&&!e.metaKey)nextView();
@@ -295,7 +335,7 @@ addEventListener('keyup', (e) => { keys.delete(e.code); if(e.code==='KeyF'&&whee
   if(body){
     body.buf=body.grab=body.held=0;
     body.was=body.holding=false;
-    body.juke=body.want=body.emote=null;
+    body.juke=body.want=body.feint=body.emote=null;
     if(body.mode==='ground')body.v.x=body.v.y=body.v.z=0;
     if(body.beat)delete body.beat.input;
   }
@@ -338,7 +378,7 @@ async function enter(kind) {
   } catch (e) { state = 'menu'; root.classList.remove('busy'); return say(e.message === 'banned' ? banText(e.until) : e.message === 'full' ? 'That room is full.' : 'Could not reach the game server. Please retry.', true); }
   root.classList.remove('busy'); say(''); taps.length=0;acc=0;body = new Body(spawn(mine-1)); yaw = Math.atan2(body.p.x, body.p.z); pitch = 0.2; state = 'play';ambience(true); document.body.prepend(canvas);root.dataset.on = 'play';size(); document.activeElement?.blur(); lockMouse(); board();
 }
-function quit(why = '') { if (state !== 'play') return; closeChat();bossOpen=false;$('#boss').hidden=$('#bossopen').hidden=true;$('#crowd').replaceChildren();clearTimeout(answerT);muted.clear();$('#chatlog').replaceChildren(); state = 'menu'; ambience(false);link?.close(); link = null; body = null; for (const [id, o] of people) { crown(o, false); if (id !== mine) o.bandit.free(); } people.clear(); sign?.show('','free',false,[]); $('#roster-text').textContent=''; model.hot = false; clearInput(); document.exitPointerLock?.(); $('#pause').hidden = true; $('#feed').replaceChildren(); $('#preview').append(canvas);root.dataset.on = 'menu';size();easier.checked=false;model.dress(look());say(why, !!why); menu(); }
+function quit(why = '') { if (state !== 'play') return; closeChat();host=0;setSky('auto');model.snow=null;tickSnow(Infinity);bossOpen=false;$('#boss').hidden=$('#bossopen').hidden=true;$('#crowd').replaceChildren();clearTimeout(answerT);muted.clear();$('#chatlog').replaceChildren(); state = 'menu'; ambience(false);link?.close(); link = null; body = null; for (const [id, o] of people) { crown(o, false); if (id !== mine) o.bandit.free(); } people.clear(); sign?.show('','free',false,[]); $('#roster-text').textContent=''; model.hot = false; clearInput(); document.exitPointerLock?.(); $('#pause').hidden = true; $('#feed').replaceChildren(); $('#preview').append(canvas);root.dataset.on = 'menu';size();easier.checked=false;model.dress(look());say(why, !!why); menu(); }
 $('#quick').onclick = () => enter('quick'); $('#make').onclick = () => enter('make'); $('#join').onclick = () => enter('join'); $('#code').onkeydown = (e) => { if (e.key === 'Enter') enter('join'); }; nameBox.onkeydown = (e) => { if (e.key === 'Enter') enter($('#private').hidden?'quick':'make'); }; $('#leave').onclick = $('#leave2').onclick = () => quit(); $('#back').onclick = lockMouse;
 if (!HOST) { for (const s of ['#quick', '#make', '#join', '#code']) $(s).disabled = true; $('#soon').hidden = false; }
 if (from) $('#home').href = './?game=' + (from === 'gilla' ? 'gilla' : 'gtag');
@@ -346,15 +386,60 @@ if (from) $('#home').href = './?game=' + (from === 'gilla' ? 'gilla' : 'gtag');
 const mix = (a, b, t) => a + (b - a) * t;
 function remote(o, now) {
   const b = o.buf; if (!b.length) return null; const t = now - 130; let i = b.length - 1; while (i > 0 && b[i].at > t) i--; const a = b[i], c = b[Math.min(i + 1, b.length - 1)], u = c === a ? 0 : Math.max(0, Math.min(1, (t - a.at) / (c.at - a.at))), late = c === a ? Math.max(0, Math.min(0.15, (t - a.at) / 1000)) : 0, s = a.s, q = c.s, far = Math.hypot(q[0] - s[0], q[2] - s[2]) > 5, m = (k) => (far ? q[k] : mix(s[k], q[k], u)), l = u > 0.5 ? q : s;
-  const st = o.s || (o.s = { p: {}, v: {}, n: {}, h: {} }); st.p.x = m(0) + s[3] * late; st.p.y = m(1); st.p.z = m(2) + s[5] * late; st.v.x = m(3); st.v.y = m(4); st.v.z = m(5); st.yaw = l[6]; st.juke = readJuke(l[7]); st.emote = readEmote(l[7]); st.camp = l[7] === CAMP; st.mode = st.juke || st.emote || st.camp ? 'ground' : MODES[l[7]] || 'air'; st.n.x = l[8]; st.n.y = l[9]; st.n.z = l[10]; st.h.x = l[11]; st.h.y = l[12]; st.h.z = l[13]; st.ev=l[14];
+  const st = o.s || (o.s = { p: {}, v: {}, n: {}, h: {} }); st.p.x = m(0) + s[3] * late; st.p.y = m(1); st.p.z = m(2) + s[5] * late; st.v.x = m(3); st.v.y = m(4); st.v.z = m(5); st.yaw = l[6]; st.juke = readJuke(l[7]); st.emote = readEmote(l[7]); st.camp = l[7] === CAMP; st.feint = readFeint(l); st.mode = st.feint ? st.feint.kind === 'branch' ? 'ground' : 'climb' : st.juke || st.emote || st.camp ? 'ground' : l[7] === DUO ? 'climb' : MODES[l[7]] || 'air'; st.duo = l[7] === DUO; st.n.x = l[8]; st.n.y = l[9]; st.n.z = l[10]; st.h.x = l[11]; st.h.y = l[12]; st.h.z = l[13]; st.ev=l[14];
   if(s.length===18&&q.length===18){
     st.viewYaw=s[15]+Math.atan2(Math.sin(q[15]-s[15]),Math.cos(q[15]-s[15]))*u;
     st.viewPitch=m(16);st.hand=l[17]<0?-1:1;
   }
   return st;
 }
+const calm=matchMedia('(prefers-reduced-motion: reduce)');
+let rush=0;
+const streaks=new THREE.LineSegments(new THREE.BufferGeometry(),new THREE.LineBasicMaterial({color:0xffffff,transparent:true,opacity:0,depthWrite:false,fog:false}));
+const gusts=Array.from({length:34},()=>({a:Math.random()*Math.PI*2,r:1.7+Math.random()*2.2,z:Math.random()*11,l:.7+Math.random()*1.3}));
+streaks.geometry.setAttribute('position',new THREE.BufferAttribute(new Float32Array(gusts.length*6),3));
+streaks.frustumCulled=false;streaks.visible=false;scene.add(streaks);
+const ahead=new THREE.Vector3();
+function wind(dt,pace){
+  const facing=pace>.1?-(Math.sin(yaw)*body.v.x+Math.cos(yaw)*body.v.z)/pace*(me.view==='front'?-1:1):0,show=calm.matches?0:Math.max(0,rush-.4)/.6*Math.max(0,facing);
+  streaks.visible=show>.02;
+  if(!streaks.visible)return;
+  streaks.material.opacity=.6*show;
+  streaks.position.copy(cam.position);
+  ahead.set(body.v.x,body.v.y*.5,body.v.z).add(cam.position);streaks.lookAt(ahead);
+  const at=streaks.geometry.attributes.position;
+  gusts.forEach((g,i)=>{
+    g.z-=dt*(14+pace*1.6);
+    if(g.z<-1){g.z=10+Math.random()*2;g.a=Math.random()*Math.PI*2}
+    const x=Math.cos(g.a)*g.r,y=Math.sin(g.a)*g.r;
+    at.setXYZ(i*2,x,y,g.z);at.setXYZ(i*2+1,x,y,g.z+g.l*(.6+rush*.8));
+  });
+  at.needsUpdate=true;
+}
 const aim = new THREE.Vector3(), eye = new THREE.Vector3(), look1 = new THREE.Vector3(), look2 = new THREE.Vector3(); let last = performance.now(), acc = 0, sendT = 0, boardT = 0, stepP = 0, dist = 5, fov = 68, sentStill = 0, tagT = 0, slow = 0, frames = 0;
 export const debug = { get body() { return body; }, people, keys, quit, get mode() { return mode; }, set yaw(v) { yaw = v; }, get yaw() { return yaw; }, set pitch(v) { pitch = v; }, gl, get link() { return link; }, get mine() { return mine; }, get fps() { return 1 / avg; } }; let avg = 1 / 60;
+function impact(player,surface,volume,point,now){
+  if(surface==='metal'){
+    if(now<(player.nextMetal??0))return;
+    player.nextMetal=now+380;
+  }
+  sample(surface,volume,point);
+}
+function footsteps(player,state,point,now,landed=false){
+  const floor=state.mode==='ground';
+  if(point&&!landed&&!player.planted&&(point.x<4||point.x>10||point.z<7||point.z>15||point.y>6.1)){
+    player.onMetal=false;
+    return;
+  }
+  const surface=state===body?state.surface:floor||landed?surfaceAt(state.p):null;
+  const metal=floor&&surface==='metal';
+  const entry=metal&&!player.onMetal;
+  player.onMetal=metal;
+  if(entry||landed||player.planted){
+    const gain=(entry||landed)?.88:.68;
+    impact(player,surface||'snow',point?gain*.72:gain,point,now);
+  }
+}
 function frame(now) {
   requestAnimationFrame(frame); const raw = (now - last) / 1000, dt = Math.min(0.05, Math.max(0.001, raw)); last = now; if (raw < 0.2) { avg += (raw - avg) * 0.03; if (++frames > 200 && avg > 1 / 38 && ratio > 0.8) { ratio = Math.max(0.75, ratio * 0.82); frames = 60; size(); } }
   link?.step(); let s = idle, tt = now / 1000;
@@ -364,7 +449,7 @@ function frame(now) {
       if(taps.length && taps[0]<=startMs+1000/120){
         const at=taps.shift();if(!frozen)inp.press=body.time+(at-startMs)/1000;
       }
-      if(frozen)body.juke=body.want=body.emote=null;else{inp.juke=juke;inp.emote=emote}
+      if(frozen)body.juke=body.want=body.feint=body.emote=null;else{inp.juke=juke;inp.emote=emote}
       juke=emote=null;
       body.easy=roomEasy;
       body.step(1 / 120, inp, hot);
@@ -380,15 +465,15 @@ function frame(now) {
     body.viewYaw=yaw+Math.PI;body.viewPitch=pitch;
     if (Math.hypot(inp.x, inp.z) > 0.1) body.yaw = Math.atan2(inp.x, inp.z);
     for (const k of body.evs) {
-      if(k==='juke')sample(body.surface||'snow',.88);
-      else if(k==='slap')sample(body.contact?.surface||'bark');
+      if(k==='juke')impact(model,body.surface||'snow',.88,null,now);
+      else if(k==='slap')impact(model,body.contact?.surface||'bark',1,null,now);
       else if(k==='nest')note('Treetop! Stay here to camp, Space to jump off');
-      else if(k===EV.land)sample(body.surface||'snow',.88);
+      else if(k===EV.land)impact(model,body.surface||'snow',.88,null,now);
       if (k === EV.bounce || k === EV.fling || k === EV.pad) fov += 4; } body.evs.length = 0; s = body; model.react(body.ev);
     const sp = Math.hypot(body.v.x, body.v.z);
     if (now > sendT) { const still = sp < 0.05 && Math.abs(body.v.y) < 0.05 && body.mode === 'ground'; if (!still || now > sentStill || body.sentEmote!==body.emote || body.sentCamp!==body.camp || Math.abs(body.sentYaw-body.viewYaw)+Math.abs(body.sentPitch-body.viewPitch)>.025) { body.sentYaw=body.viewYaw;body.sentPitch=body.viewPitch;body.sentEmote=body.emote;body.sentCamp=body.camp;link.send({ t: 's', s: pack(body) }); sentStill = now + 1000; } sendT = now + 95; }
-    if (hot && !frozen && phase === 'play' && now > tagT) for (const o of people.values()) if (o.id !== mine && !o.hot && o.s && now > o.safe && Math.hypot(o.s.p.x - body.p.x, o.s.p.y - body.p.y, o.s.p.z - body.p.z) < NEAR) { link.send({ t: 'tag', id: o.id }); tagT = now + 180; break; }
-    const how=body.result?.until>body.time?body.result.label:body.beat?({wall:body.slick?'Slippery • keep tapping or hold Space':body.mode==='pinch'?'Hug and push down':body.two?'Tap to jump across':'Tap on contact',catch:'Tap to push off the branch'})[body.beat.kind]:body.offer?body.offer.branch?'Tap to push off the branch':'Tap to plant on the wall':!touchy&&!held?'Click and drag to look around':'';
+    if (hot && !frozen && phase === 'play' && now > tagT) for (const o of people.values()) if (o.id !== mine && !o.hot && o.s && now > o.safe && Math.hypot(o.s.p.x - body.p.x, o.s.p.y - body.p.y, o.s.p.z - body.p.z) < NEAR) { link.send({ t: 'tag', id: o.id }); tagT = now + 180; model.strike(o.bandit); break; }
+    const how=body.result?.until>body.time?body.result.label:body.beat?({wall:body.slick?'Slippery • keep tapping or hold Space':body.mode==='pinch'?'Hug and push down':body.duo&&body.beat.lucio?'Lucio! Look up to go higher':body.two?'Tap to jump across':'Tap on contact',catch:'Tap to push off the branch'})[body.beat.kind]:body.offer?body.offer.branch?'Tap to push off the branch':'Tap to plant on the wall':!touchy&&!held?'Click and drag to look around':'';
     $('#tip').textContent=wheel.open?'':now<hintT?hint:how;
     if (now > boardT) { boardT = now + 500; board(); }
     const k = Math.max(0, (performance.now() < freeze ? freeze - performance.now() : 0) / 1000); $('#frost').style.opacity = Math.min(0.55, k);
@@ -397,13 +482,27 @@ function frame(now) {
   eyes=state==='play'&&body?Math.max(0,Math.min(1,eyes+(first?dt:-dt)*7)):0;
   model.headless=eyes>.6;
   const own=people.get(mine);if(own?.crown)own.crown.visible=eyes<.05;
+  const crowd=[...people.values()].map(o=>{o.bandit.num=o.id;return o.bandit});for(const b of crowd)b.seek(state==='play'&&phase==='play'?crowd:[]);
+  const serverTime=link?.now()??Date.now();
+  model.clock=serverTime;
+  const snowText=model.snow?.action==='pick'?'Throw':'Snowball';
+  if($('#snowball').textContent!==snowText)$('#snowball').textContent=snowText;
   model.update(s, dt);
-  if(body && model.planted)sample(body.surface||'snow',.75);
-  if (link) for (const o of people.values()) if (o.id !== mine) { const st = remote(o, link.now()); o.bandit.root.visible = !!st; if (st) { const k = o.bandit.react(st.ev); if (k === EV.bounce || k === EV.fling || k === EV.land) sample(k === EV.fling ? 'bark' : surfaceAt(st.p), 0.45 * Math.min(1, 4 / Math.max(1, o.bandit.root.position.distanceTo(cam.position)))); o.bandit.update(st, dt);
-    if(o.bandit.planted){
-      const distance=cam.position.distanceTo(o.bandit.root.position);
-      if(distance<12)sample(surfaceAt(st.p),.45*(1-distance/12));
-    } } }
+  if(body)footsteps(model,body,null,now);
+  else {model.onMetal=false;model.nextMetal=0}
+  if(link)for(const o of people.values()){
+    if(o.id===mine)continue;
+    const st=remote(o,link.now()),player=o.bandit;
+    player.root.visible=!!st;
+    if(!st)continue;
+    const k=player.react(st.ev);
+    player.clock=serverTime;
+    player.update(st,dt);
+    if(k===EV.fling)sample('bark',.48,st.p);
+    if(k===EV.bounce)impact(player,surfaceAt(st.p),.5,st.p,now);
+    if(body&&Math.hypot(body.p.x-st.p.x,body.p.y-st.p.y,body.p.z-st.p.z)<28)
+      footsteps(player,st,st.p,now,k===EV.land);
+  }
   if (state === 'play' && body) {
     eye.set(body.p.x, body.p.y + 0.56, body.p.z); if (aim.distanceTo(eye) > 6) aim.copy(eye); aim.x += (eye.x - aim.x) * dampK(26, dt); aim.z += (eye.z - aim.z) * dampK(26, dt); aim.y += (eye.y - aim.y) * dampK(15, dt);
     const front=me.view==='front'?-1:1,far=me.view==='far'?1.75:1;
@@ -419,8 +518,11 @@ function frame(now) {
     const close=eyes>.6?.04:.1;
     if(cam.near!==close){cam.near=close;cam.updateProjectionMatrix()}
     model.root.visible = eyes>.6 || dist > 0.9 || !!body.beat;
-    const want = 66 + Math.min(16, Math.hypot(body.v.x, body.v.z) * 1.25); fov += (want - fov) * dampK(7, dt);
-  } else { const a = 0.35 + Math.sin(tt * 0.25) * 0.25, w = innerWidth > 860; model.root.visible = true; const side = 0; cam.position.set(stand.x + Math.sin(a) * 2.28, idle.p.y + 0.55, stand.z + Math.cos(a) * 2.28); aim.set(stand.x + Math.cos(a) * -side, idle.p.y + 0.24, stand.z - Math.sin(a) * -side); cam.lookAt(aim); fov += (52 - fov) * dampK(5, dt); idle.yaw = a; }
+    const pace=Math.hypot(body.v.x,body.v.z),fast=Math.max(0,Math.min(1,(pace-4.2)/3))*(body.lone?.3:1);
+    rush+=(fast-rush)*dampK(fast>rush?5:3.5,dt);
+    const want=66+Math.min(4,pace*.8)+(calm.matches?4:20)*rush;fov+=(want-fov)*dampK(8,dt);
+    wind(dt,pace);
+  } else { const a = 0.35 + Math.sin(tt * 0.25) * 0.25, w = innerWidth > 860; model.root.visible = true; const side = 0; cam.position.set(stand.x + Math.sin(a) * 2.28, idle.p.y + 0.55, stand.z + Math.cos(a) * 2.28); aim.set(stand.x + Math.cos(a) * -side, idle.p.y + 0.24, stand.z - Math.sin(a) * -side); cam.lookAt(aim); rush=0;streaks.visible=false; fov += (52 - fov) * dampK(5, dt); idle.yaw = a; }
   if (Math.abs(cam.fov - fov) > 0.02) { cam.fov = fov; cam.updateProjectionMatrix(); }
   rings.forEach((ring,i)=>{
     const hit=body?.contact?.until>=body?.time?body?.contact:null;
@@ -442,7 +544,19 @@ function frame(now) {
     marker.position.set(at.x,at.y+.03,at.z);marker.quaternion.copy(cam.quaternion);
     marker.scale.setScalar(Math.max(.2,cam.position.distanceTo(marker.position)*.034)*(1+.1*Math.sin(tt*7)));
   }
-  world.tick(tt, s.p); gl.render(scene, cam);
+  const reticle=$('#snowAim');
+  reticle.hidden=!body||model.snow?.action!=='pick'||!$('#pause').hidden;
+  if(!reticle.hidden)reticle.classList.toggle('target',!!aimSnow(cam,people,mine).target);
+  if(body)listen(cam,body.p);
+  tickSnow(serverTime,people,(from,to)=>{
+    const target=people.get(to);
+    if(to===mine)sample('snow',.9);
+    else if(target?.s)sample('snow',.75,target.s.p);
+    if(from===mine||to===mine){
+      note(from===mine?'Hit '+people.get(to).name+'!':'Snowball from '+(people.get(from)?.name||'another player'));
+    }
+  });
+  world.tick(tt, s.p, serverTime,skyMode); gl.render(scene, cam);
 }
 root.dataset.on = 'menu'; menu(); await document.fonts.load('20px Minecraft').catch(() => {}); requestAnimationFrame(frame); $('#load').remove();
 if (location.hostname === '127.0.0.1' || location.hostname === 'localhost') window.bb = debug;

@@ -1,6 +1,5 @@
 import * as THREE from '../../lib/three.module.js';
 
-// Hand-drawn 5x7 dot lettering. No game fonts, textures, or network dependencies.
 const glyphs = {
  A:[14,17,17,31,17,17,17],B:[30,17,17,30,17,17,30],C:[15,16,16,16,16,16,15],D:[30,17,17,17,17,17,30],
  E:[31,16,16,30,16,16,31],F:[31,16,16,30,16,16,16],G:[14,17,16,23,17,17,14],H:[17,17,17,31,17,17,17],
@@ -18,15 +17,12 @@ const white='#fbfaf0', soft='#d0dcca';
 const rgb=n=>'#'+(n&0xffffff).toString(16).padStart(6,'0');
 function write(c, value, x, y, px=2, color=white, max=Infinity) {
  const s=String(value).toUpperCase(), letters=[...s];c.fillStyle=color;
- // Preserve real international names rather than transliterating or substituting '?'.
  if(letters.some(ch=>!glyphs[ch])){c.font='bold '+(px*9)+'px ui-monospace, monospace';c.textBaseline='top';c.fillText(String(value),x,y-2,Number.isFinite(max)?max:470);return;}
  const w=Math.max(1,(letters.length*6-1)*px);c.save();c.translate(x,y);if(w>max)c.scale(max/w,1);
  for(let i=0;i<letters.length;i++){const rows=glyphs[letters[i]];for(let j=0;j<7;j++)for(let k=0;k<5;k++)if(rows[j]&(16>>k))c.fillRect((6*i+k)*px,j*px,px,px);}
  c.restore();
 }
 
-// Generate decal UVs from the transformed green surface, not the atlas UVs.
-// Its two halves are not coplanar: reuse the original triangles, indices and parent.
 export function inkGeometry(mesh) {
  mesh.updateWorldMatrix(true,false);
  const g=mesh.geometry.clone(), pos=g.getAttribute('position'), ix=g.getIndex(), pts=[];
@@ -49,7 +45,6 @@ export class Board {
   if(anchor.isMesh){
    this.ink=new THREE.Mesh(inkGeometry(anchor),chalk);anchor.add(this.ink);
   }else{
-   // Legacy BOARD_ empties / procedural development course have no painted mesh.
    const root=new THREE.Group();root.position.set(anchor.x,anchor.y,anchor.z);root.rotation.y=anchor.yaw||0;scene.add(root);
    const wood=new THREE.MeshLambertMaterial({color:'#6b4630'}), green=new THREE.MeshLambertMaterial({color:'#174428'});
    for(const [w,h,d,x,y] of [[3.44,2.64,.14,0,2.02],[.2,3.5,.2,-1.8,1.75],[.2,3.5,.2,1.8,1.75]]){
