@@ -1,0 +1,34 @@
+#settingGroups{grid-template-columns:repeat(4,1fr)}
+#settingGroups button{font-size:clamp(12px,1.3vw,16px)}
+.toolsRow,.studioBar,#friendList>div,#friendsPanel header{display:flex;align-items:center;gap:10px;justify-content:space-between}
+#online .toolsRow{margin:18px 0}
+#online .toolsRow button{flex:1}
+#takeInfo,#friendStatus{font-size:15px;color:var(--coral)}
+#friendsPanel{width:min(440px,94vw);margin:auto;border:1px solid #50835b;border-radius:12px;padding:20px;background:#20432b;color:var(--ink);font:inherit;max-height:90dvh;overflow:auto;touch-action:pan-y}
+#friendsPanel::backdrop{background:#06150ebe}
+#friendsPanel h2{font-weight:400}
+#friendsPanel p,#friendList{margin:16px 0}
+#myCode{color:var(--coral);background:none;border:0;cursor:pointer;user-select:text}
+#friendCode{min-width:0;flex:1;text-transform:uppercase}
+#friendList>div{border-top:1px solid #ffffff26;padding:12px 0;flex-wrap:wrap}
+#friendList span{flex:1;overflow-wrap:anywhere}
+#friendsPanel .savedHint{color:var(--dim);font-size:14px}
+#combo{position:absolute;left:50%;top:19%;translate:-50%;font-size:clamp(17px,3vw,32px);color:var(--coral);text-shadow:2px 3px #162219}
+#emoteDemo{position:absolute;top:50%;left:50%;translate:-50% -50%;box-shadow:0 0 0 3px #ffc93c;border-radius:4px;text-align:center;display:flex;justify-content:center;align-items:end;color:var(--coral);padding-bottom:4px;font-size:15px;text-shadow:1px 2px #122918}
+#wheel:not([hidden]){z-index:2}
+#hud:has(#emoteDemo:not([hidden])) #wheel b{visibility:hidden}
+[data-on=replay] :is(#menu,#hud,#heat,#frost){display:none}
+#studio{position:fixed;inset:0;pointer-events:none;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:14px;font-size:15px}
+.studioBar,.trackBar{pointer-events:auto;background:#122e20f2;padding:12px 16px 16px;border:1px solid #60855e;border-radius:10px;max-width:100%;text-align:center}
+.studioBar,.trackBar .toolsRow{flex-wrap:wrap;justify-content:center}
+#studio strong,#stamp{color:var(--coral)}
+#studio select{background:#315c3c;padding:8px;max-width:150px}
+#studio .key{font-size:15px}
+.trackBar{width:min(780px,100%);color:var(--dim)}
+#scrub{width:100%;accent-color:var(--coral);padding:0;margin:10px 0;cursor:pointer}
+@media(max-width:500px){#studio{font-size:12px;padding:5px}.studioBar,.trackBar{padding:7px 5px 12px}#studio .key{font-size:12px;padding:6px}#studio strong{display:none}#settingGroups button{font-size:12px}}
+#keyMarks{position:relative;height:9px;margin:6px 9px -5px}
+#keyMarks button{position:absolute;background:var(--coral);border:1px solid var(--night);width:12px;height:12px;transform:translateX(-50%) rotate(45deg);cursor:pointer;padding:0}
+#deleteReplay{display:block;margin:12px auto}
+#playPrefs .savedHint{line-height:1.55}
+@media(max-width:600px){#wheel .slice{width:82px;height:40px;font-size:12px}#emoteDemo{font-size:11px}}

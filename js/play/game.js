@@ -1,10 +1,14 @@
+import {replay} from './replay.js';
+import {helpers} from './helpers.js';
+import {friends} from './friends.js';
 import {tickSnow,aimSnow} from './snow.js';
 import * as THREE from '../../lib/three.module.js';
 import { makeScene } from './scene.js';
 import { Bandit } from './bandit.js';
 import { Body, EV, T } from './body.js';
 import { inVoid, ground, reach, spawn, surfaceAt } from './world.js';
-import { NEAR, cleanLook } from './room.js';
+import { NEAR, cleanLook, kindOf } from './room.js';
+import { Bombs } from './bomb.js';
 import { Board } from './board.js';
 import { MODES, EMOTES, CAMP, pack, readJuke, readEmote, readFeint, DUO } from './motion.js';
 import { isBad, tidy, guest, cleanChat } from './names.js';
@@ -25,7 +29,7 @@ function preference(control,key,fallback){
 preference(quality,'pfp-quality',lightDevice?'low':'high');
 preference(localTime,'pfp-local-time','room');
 const prefs={};
-for(const id of ['sensitivity','invertY','baseFov','boostFov','shakeFx','speedLines','adaptive','fxVolume','forestVolume']){
+for(const id of ['hitboxes','dynamicHands','comboFx','sensitivity','invertY','baseFov','boostFov','shakeFx','speedLines','adaptive','fxVolume','forestVolume']){
   const control=$('#'+id);
   const defaults={sensitivity:'100',baseFov:'66',fxVolume:'100',forestVolume:'100'};
   preference(control,'pfp-'+id,defaults[id]||control.value);
@@ -74,7 +78,7 @@ function selectPane(id){
     const active=tab.dataset.pane===id;
     tab.setAttribute('aria-pressed',String(active));$('#'+tab.dataset.pane).hidden=!active;
   }
-  $('.card').scrollTop=0;$('#identity').hidden=id==='wardrobe'||id==='settings';$('#msg').textContent='';
+  $('.card').scrollTop=0;$('#identity').hidden=$('#modes').hidden=id==='wardrobe'||id==='settings';$('#msg').textContent='';
 }
 for(const tab of tabs)tab.onclick=()=>selectPane(tab.dataset.pane);
 function menu(){
@@ -88,7 +92,22 @@ function menu(){
 }
 addEventListener('pageshow',e=>{if(e.persisted&&state==='menu'){menu();model.dress(look())}});
 addEventListener('storage',()=>{if(state==='menu'){menu();model.dress(look())}});
-let roomEasy=false,skyMode='auto',host=0;
+let roomEasy=false,skyMode='auto',host=0,kind='classic',asked='',fuse=0,fuseMs=1,tickAt=0,hissAt=0,cheer=0;
+const KIND_TEXT={classic:'Tag with 2–3 players. Infection with 4–10.',bomb:'Tag someone to pass the bomb. Hold it when time runs out and you explode. Last one left wins. 2–10 players.'};
+const kindButtons=[...document.querySelectorAll('[data-kind]')];
+function pickKind(id){
+  me.kind=kindOf(id);
+  for(const b of kindButtons){const on=b.dataset.kind===me.kind;b.setAttribute('aria-checked',String(on));b.tabIndex=on?0:-1}
+  $('#kindtext').textContent=KIND_TEXT[me.kind];
+}
+kindButtons.forEach((b,i)=>{
+  b.onclick=()=>{pickKind(b.dataset.kind);keep()};
+  b.onkeydown=e=>{
+    const step=({ArrowRight:1,ArrowDown:1,ArrowLeft:-1,ArrowUp:-1})[e.key];if(!step)return;
+    e.preventDefault();const n=kindButtons[(i+step+kindButtons.length)%kindButtons.length];n.focus();n.click();
+  };
+});
+pickKind(me.kind);
 function setSky(value){
   skyMode=value||'auto';
   $('#timeChoice').value=skyMode;
@@ -100,7 +119,7 @@ const settings=$('#settings');
 function pauseTab(open){
   $('#settingsTab').setAttribute('aria-pressed',String(open));
   $('#gameTab').setAttribute('aria-pressed',String(!open));
-  $('#pauseGame').hidden=open;
+  $('#pauseGame').hidden=open;$('#friendsPause').hidden=open;
   $('#settingsSlot').hidden=!open;
   if(open){
     $('#settingsSlot').append(settings);
@@ -157,6 +176,8 @@ function crown(o,on){
 }
 function roster(m) {
   host=m.host||0;
+  if(asked){if(asked==='bomb'&&m.kind!=='bomb')line('This server does not have Bomb Tag yet, so this is a normal round.');asked=''}
+  kind=kindOf(m.kind);fuse=m.fuse||0;fuseMs=m.fuseMs||1;
   $('#timePanel').hidden=!host||host!==mine;
   setSky(m.sky);
   roomEasy=m.easy===true;mode = m.mode; phase = m.phase; code = m.code; start = m.start; const t = performance.now(), ids = new Set();
@@ -169,18 +190,57 @@ function roster(m) {
       if(p.id===mine){me.shown=p.name;note('The owner changed your name to '+p.name)}
     }
     if(o.color!==undefined&&o.color!==p.look.c){o.bandit.dress({...o.bandit.look,c:p.look.c});retag(o,p.name,p.look.c)}
-    Object.assign(o, { name: p.name, owner: p.owner === true, color: p.look.c, bot: !!p.bot, hot: p.hot, tags: p.tags, best: p.best, free: p.free, safe: t + p.safe, lock: t + p.lock }); o.bandit.hot = p.hot ? (mode==='tag'?'rock':'lava') : false; if (p.id === mine) freeze = t + p.lock;
+    Object.assign(o, { name: p.name, owner: p.owner === true, color: p.look.c, bot: !!p.bot, hot: p.hot, tags: p.tags, best: p.best, out: p.out===true, wins: p.wins||0, free: p.free, safe: t + p.safe, lock: t + p.lock }); o.bandit.out=p.out===true;o.bandit.hot = p.hot ? (mode==='bomb'?'bomb':mode==='tag'?'rock':'lava') : false; if (p.id === mine) freeze = t + p.lock;
   }
   for (const [id, o] of people) if (!ids.has(id)) { crown(o, false); if (id !== mine) o.bandit.free(); people.delete(id); }
-  $('#roster-text').textContent='Room '+code+'. '+m.players.map(p=>p.name+(p.hot?' (tagged)':'')).join(', ')+'.';
+  $('#roster-text').textContent='Room '+code+'. '+m.players.map(p=>p.name+(p.hot?mode==='bomb'?' (has the bomb)':' (tagged)':p.out?' (out)':'')).join(', ')+'.';
   board();drawBoss();
 }
 const clock = (ms) => { const s = Math.max(0, Math.floor(ms / 1000)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
 function board() {
   const now = link ? link.now() : 0, list = [...people.values()].map((p) => ({ ...p, time: p.hot ? p.best : Math.max(p.best, now - p.free) })).sort((a,b)=>a.id-b.id);
-  const hot = list.filter((p) => p.hot), mineP = people.get(mine), t = mode === 'free' ? 'Free roam' : mode === 'tag' ? 'Tag' : 'Infection'; $('#mode').textContent = t;
-  $('#goal').textContent = mode === 'free' ? 'Waiting for players…' : phase === 'over' ? 'Everyone is lava! New round soon.' : mineP?.hot ? (mode==='tag'?'You\'re it! Tag someone.':'You are lava! Tag someone.') : mode === 'tag' ? `${hot[0]?.name || 'Someone'} is it. Run!` : `${hot.length} lava, ${list.length - hot.length} left. Run!`; $('#goal').classList.toggle('hot', !!mineP?.hot && phase === 'play');
-  sign?.show(code,mode,roomEasy,list.map(p=>({name:p.name,color:p.color,tags:p.tags,hot:p.hot,bot:p.bot,best:mode==='free'?'':clock(p.time)})));
+  const hot = list.filter((p) => p.hot), mineP = people.get(mine), t = kind === 'bomb' ? 'Bomb Tag' : mode === 'free' ? 'Free roam' : mode === 'tag' ? 'Tag' : 'Infection'; $('#mode').textContent = t;
+  $('#goal').textContent = mode === 'free' ? 'Waiting for players…' : mode === 'bomb' ? bombGoal(hot,mineP,list) : phase === 'over' ? 'Everyone is lava! New round soon.' : mineP?.hot ? (mode==='tag'?'You\'re it! Tag someone.':'You are lava! Tag someone.') : mode === 'tag' ? `${hot[0]?.name || 'Someone'} is it. Run!` : `${hot.length} lava, ${list.length - hot.length} left. Run!`; $('#goal').classList.toggle('hot', !!mineP?.hot && phase === 'play');
+  sign?.show(code,mode,roomEasy,list.map(p=>({name:p.name,color:p.color,tags:p.tags,hot:p.hot,bot:p.bot,out:p.out,best:mode==='free'?'':mode==='bomb'?String(p.wins):clock(p.time)})));
+}
+function bombGoal(hot,self,list){
+  const left=list.filter(p=>!p.out);
+  if(phase==='over')return left.length===1?`${left[0].id===mine?'You':left[0].name} won! New game soon.`:'New game soon.';
+  if(phase==='boom')return `${left.length} left. Next bomb coming…`;
+  const who=hot.map(p=>p.name).join(' and ');
+  if(self?.hot)return 'You have the bomb! Tag someone.';
+  return self?.out?`You are out. ${who} ${hot.length>1?'have':'has'} the bomb.`:`${who||'Someone'} ${hot.length>1?'have bombs':'has the bomb'}. Run!`;
+}
+const names=ids=>ids.map(id=>id===mine?'You':people.get(id)?.name).filter(Boolean).join(' and ');
+function explode(ids){
+  for(const id of ids){
+    const o=people.get(id);if(!o)continue;
+    const own=id===mine,at=own&&body?new THREE.Vector3(body.p.x,body.p.y,body.p.z):o.bandit.root.position.clone(),d=own||!body?0:Math.hypot(at.x-body.p.x,at.y-body.p.y,at.z-body.p.z);
+    if(!own&&!o.s)continue;
+    bombs.boom(at);o.bandit.char();o.bandit.sqv-=5;
+    if(own||d>=26)sample('boom',own?1:.45);else sample('boom',1,at);
+    shake=Math.max(shake,calm.matches?.25:own?1.7:Math.max(0,1.5-d/11));fov+=own?14:Math.max(0,8-d*.6);
+    if(own&&body){
+      const ev=body.ev,a=yaw+(Math.random()-.5);body.put(body.p);body.ev=ev;
+      body.v.x=Math.sin(a)*5;body.v.z=Math.cos(a)*5;body.v.y=11;body.fire(EV.pad);
+    }
+  }
+}
+function tickBomb(now){
+  const box=$('#fuse'),live=mode==='bomb'&&phase==='play'&&fuse>0&&!!link;
+  box.hidden=!live;
+  if(!live){$('#heat').style.opacity=0;return 0}
+  const left=Math.max(0,fuse-link.now()),secs=Math.min(left,fuseMs)/1000,self=people.get(mine),text=secs>=10?String(Math.ceil(secs)):secs.toFixed(1);
+  if(box.lastChild.textContent!==text)box.lastChild.textContent=text;
+  box.style.setProperty('--left',Math.min(1,left/fuseMs).toFixed(3));box.classList.toggle('late',secs<=5);box.classList.toggle('mine',!!self?.hot);
+  $('#heat').style.opacity=self?.hot&&left<fuseMs?((calm.matches?.35:.2+.55*bombs.beat)*(1-.55*Math.min(1,secs/15))).toFixed(2):0;
+  if(left>=fuseMs||left<=0)return left;
+  if(now>=tickAt){
+    tickAt=now+(secs>10?1000:secs>5?500:secs>2?250:125);
+    for(const o of people.values())if(o.hot){if(o.id===mine)sample('bombTick',.8);else sample('bombTick',secs<5?.95:.7,o.bandit.root.position)}
+  }
+  if(now>=hissAt){hissAt=now+1050;for(const o of people.values())if(o.hot){if(o.id===mine)sample('bombFuse',.16);else sample('bombFuse',.42,o.bandit.root.position)}}
+  return left;
 }
 let bannerT; const banner = (t, k = '') => { const b = $('#banner'); b.textContent = t; b.className = 'show ' + k; clearTimeout(bannerT); bannerT = setTimeout(() => (b.className = ''), 1900); };
 function feed(t) { const l = el('li', { textContent: t }); $('#feed').prepend(l); while ($('#feed').children.length > 4) $('#feed').lastChild.remove(); setTimeout(() => l.remove(), 5000); }
@@ -326,20 +386,52 @@ function on(m) {
   }
   if(m.t==='chatno'){clearTimeout(answerT);return line(REFUSED[m.why]||REFUSED.blocked)}
   if (m.t === 'you') { mine = m.id; me.shown = m.name; code = m.code; } else if (m.t === 'room') roster(m);
-  else if (m.t === 'round') { mode = m.mode; if (state === 'play') setTimeout(() => { const p = people.get(mine); if (mode === 'free') return banner('Free roam'); banner(p?.hot ? (mode==='tag'?'You\'re it!':'You start lava!') : mode === 'tag' ? 'Tag! Run!' : 'Infection! Run!', p?.hot ? 'hot' : ''); }, 30); }
+  else if (m.t === 'round' && m.mode === 'bomb') {
+    mode='bomb';phase='play';cheer=0;
+    if(state==='play')setTimeout(()=>{if(mode!=='bomb'||state!=='play')return;const own=m.ids.includes(mine);banner(own?'You have the bomb!':`${names(m.ids)} ${m.ids.length>1?'have bombs':'has the bomb'}!`,own?'hot':'')},30);
+  }
+  else if(m.t==='drop')banner(m.ids.includes(mine)?'You have the bomb!':`${names(m.ids)} got the bomb!`,m.ids.includes(mine)?'hot':'');
+  else if(m.t==='boom'){
+    phase='boom';explode(m.ids);
+    for(const id of m.ids)feed(`${people.get(id)?.name||'Someone'} exploded`);
+    banner(m.ids.includes(mine)?'BOOM! You are out':`BOOM! ${names(m.ids)} exploded`,'hot');
+  }
+  else if(m.t==='win'){
+    phase='over';
+    setTimeout(()=>{
+      const o=people.get(m.id);if(!o||mode!=='bomb'||phase!=='over'||state!=='play')return;
+      banner(m.id===mine?'You win!':`${o.name} wins!`,'win');bombs.party(o.bandit.root.position);sample('win',.7);
+      if(m.id===mine)cheer=performance.now()+2500;
+    },1500);
+  }
+  else if (m.t === 'round') { $('#combo').hidden=true;combo=0;dodge=null;mode = m.mode; if (state === 'play') setTimeout(() => { const p = people.get(mine); if (mode === 'free') return banner('Free roam'); banner(p?.hot ? (mode==='tag'?'You\'re it!':'You start lava!') : mode === 'tag' ? 'Tag! Run!' : 'Infection! Run!', p?.hot ? 'hot' : ''); }, 30); }
   else if(m.t==='ankles'){
     const a=people.get(m.by),b=people.get(m.id);if(!a||!b)return;
     feed(`${a.name} broke ${b.name}'s ankles`);
+    b.bandit.stumbleAt=performance.now();
+    if(m.by===mine&&prefs.comboFx==='on'){
+      const now=performance.now();combo=now-comboAt<12000?combo+1:1;comboAt=now;
+      $('#combo').textContent='ANKLE BREAKER  ×'+combo;$('#combo').hidden=false;
+    }
     if(m.by!==mine){a.bandit.ankles(b.bandit);sample('ankles',.5,a.bandit.root.position)}
   }
   else if (m.t === 'over') { banner(`Everyone tagged in ${clock(m.ms)}`);sample('everyone'); }
-  else if (m.t === 'tag') { const a = people.get(m.by), b = people.get(m.id); if (!a || !b) return; a.bandit.strike(b.bandit); feed(`${a.name} tagged ${b.name}`); const taggedAt=performance.now(),actor=b.bandit;
+  else if (m.t === 'tag') { const a = people.get(m.by), b = people.get(m.id); if (!a || !b) return; a.bandit.strike(b.bandit);
+    if(m.id===mine){combo=0;dodge=null;$('#combo').hidden=true}
+    if(mode==='bomb'){
+      feed(`${a.name} passed the bomb to ${b.name}`);bombs.pass(m.by,m.id,a.bandit.root.position);tickAt=performance.now()+300;
+      sample('bombPass',m.id===mine||m.by===mine?1:.8,m.id===mine||m.by===mine?null:b.bandit.root.position);
+      if(m.id===mine){banner('You have the bomb! Pass it!','hot');shake=.7}else if(m.by===mine)banner('Passed it! Now run');
+      return;
+    }
+    feed(`${a.name} tagged ${b.name}`); const taggedAt=performance.now(),actor=b.bandit;
     const sad=taggedAt<actor.slideUntil;
     if(sad){actor.cryAt=taggedAt;actor.slideUntil=0}
     sample(sad?'ohNo':'tagged',m.id===mine?1:.7,m.id===mine?null:actor.root.position); if (m.id === mine) { banner('Tagged! You are faster now', 'hot'); shake = 1;  } else if (m.by === mine) { banner(mode === 'tag' ? 'Got them! Now run' : 'Got them!'); } }
   else if (m.t === 'snap') for (const [id, ...s] of m.s) { if (id === mine) continue; const o = people.get(id); if (!o) continue; o.buf.push({ at: m.n, s }); if (o.buf.length > 20) o.buf.shift(); }
 }
 
+const calm=matchMedia('(prefers-reduced-motion: reduce)'),bombs=new Bombs(scene,calm);
 const sign=world.board?new Board(scene,world.board):null;
 const taps=[];
 let juke=null;
@@ -397,7 +489,7 @@ const playKeys = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'Arrow
 addEventListener('keydown', (e) => { if(e.code==='Escape'&&state==='play'&&!typing&&!bossOpen&&!wheel.open&&!document.pointerLockElement&&$('#pause').hidden){
     clearInput();$('#pause').hidden=false;return;
   }
-  if (typing || state !== 'play' || !$('#pause').hidden || (e.repeat&&!keys.has(e.code))) return; if (playKeys.includes(e.code)) e.preventDefault(); if(e.code==='Space'&&!e.repeat&&!keys.has(e.code))taps.push(e.timeStamp);
+  if ($('#friendsPanel').open || typing || state !== 'play' || !$('#pause').hidden || (e.repeat&&!keys.has(e.code))) return; if (playKeys.includes(e.code)) e.preventDefault(); if(e.code==='Space'&&!e.repeat&&!keys.has(e.code))taps.push(e.timeStamp);
 if(e.code==='KeyB'&&!e.repeat&&!e.ctrlKey&&!e.metaKey&&!e.altKey){e.preventDefault();return useSnow()}
 if(e.code==='KeyO'&&!e.repeat&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&people.get(mine)?.owner){e.preventDefault();return showBoss(!bossOpen)}
 if(e.code==='KeyT'&&!e.repeat&&!e.ctrlKey&&!e.metaKey&&!e.altKey){e.preventDefault();return openChat()}
@@ -450,13 +542,14 @@ function input() {
 const mutes=()=>{$('#mute').value=quiet?'off':'on'};
 $('#mute').onchange=()=>{wake();hush();mutes()};mutes();
 async function enter(kind) {
-  if (state !== 'menu' || !nameOK()) return; prepare(); state = 'joining'; roomEasy=false;const hi = { name: me.name, dev: deviceId(), key: localStorage.getItem('bb-owner') || undefined, look: look(),create:kind==='make',easy:kind==='make'&&easier.checked }; root.classList.add('busy');
+  if (state !== 'menu' || !nameOK()) return; prepare(); state = 'joining'; roomEasy=false;const pick=me.kind;asked=kind==='join'?'':pick;const hi = { name: me.name, dev: deviceId(), key: localStorage.getItem('bb-owner') || undefined, look: look(),create:kind==='make',kind:kind==='join'?undefined:pick,easy:kind==='make'&&easier.checked }; root.classList.add('busy');
   try {
-    { say('Finding a room...'); let c = kind === 'join' ? $('#code').value.trim().toUpperCase() : kind === 'make' ? newCode() : await quick(); if (!/^[A-Z]{4,6}$/.test(c)) { state = 'menu'; root.classList.remove('busy'); return say('A room code is 4 to 6 letters.', true); } link = await online(hi, on, c, kind === 'quick', () => quit('You lost connection to the room.')); }
+    { say('Finding a room...'); let c = kind === 'join' ? $('#code').value.trim().toUpperCase() : kind === 'make' ? newCode() : await quick(pick); if (!/^[A-Z]{4,6}$/.test(c)) { state = 'menu'; root.classList.remove('busy'); return say('A room code is 4 to 6 letters.', true); } link = await online(hi, on, c, kind === 'quick', () => quit('You lost connection to the room.')); }
   } catch (e) { state = 'menu'; root.classList.remove('busy'); return say(e.message === 'banned' ? banText(e.until) : e.message === 'full' ? 'That room is full.' : 'Could not reach the game server. Please retry.', true); }
   root.classList.remove('busy'); say(''); taps.length=0;acc=0;body = new Body(spawn(mine-1)); yaw = Math.atan2(body.p.x, body.p.z); pitch = 0.2; state = 'play';ambience(true); document.body.prepend(canvas);root.dataset.on = 'play';size(); document.activeElement?.blur(); lockMouse(); board();
 }
-function quit(why = '') { if (state !== 'play') return; closeChat();host=0;pauseTab(false);$('#timePanel').hidden=true;setSky('auto');model.snow=null;tickSnow(Infinity);bossOpen=false;$('#boss').hidden=$('#bossopen').hidden=true;$('#crowd').replaceChildren();clearTimeout(answerT);muted.clear();$('#chatlog').replaceChildren(); state = 'menu'; ambience(false);link?.close(); link = null; body = null; for (const [id, o] of people) { crown(o, false); if (id !== mine) o.bandit.free(); } people.clear(); sign?.show('','free',false,[]); $('#roster-text').textContent=''; model.hot = false; clearInput(); document.exitPointerLock?.(); $('#pause').hidden = true; $('#feed').replaceChildren(); $('#preview').append(canvas);root.dataset.on = 'menu';size();easier.checked=false;model.dress(look());say(why, !!why); menu(); }
+function quit(why = '') { if (state !== 'play') return; take.finish();tools.boxes(people,false);combo=0;dodge=null;tauntT=0;$('#combo').hidden=true;
+  closeChat();host=0;pauseTab(false);$('#timePanel').hidden=true;setSky('auto');bombs.clear();fuse=cheer=0;kind='classic';mode='free';model.out=false;model.soot=0;$('#fuse').hidden=true;$('#heat').style.opacity=0;model.snow=null;tickSnow(Infinity);bossOpen=false;$('#boss').hidden=$('#bossopen').hidden=true;$('#crowd').replaceChildren();clearTimeout(answerT);muted.clear();$('#chatlog').replaceChildren(); state = 'menu'; ambience(false);link?.close(); link = null; body = null; for (const [id, o] of people) { crown(o, false); if (id !== mine) o.bandit.free(); } people.clear(); sign?.show('','free',false,[]); $('#roster-text').textContent=''; model.hot = false; clearInput(); document.exitPointerLock?.(); $('#pause').hidden = true; $('#feed').replaceChildren(); $('#preview').append(canvas);root.dataset.on = 'menu';size();easier.checked=false;model.dress(look());say(why, !!why); menu(); }
 $('#quick').onclick = () => enter('quick'); $('#make').onclick = () => enter('make'); $('#join').onclick = () => enter('join'); $('#code').onkeydown = (e) => { if (e.key === 'Enter') enter('join'); }; nameBox.onkeydown = (e) => { if (e.key === 'Enter') enter($('#private').hidden?'quick':'make'); }; $('#leave').onclick = $('#leave2').onclick = () => quit(); $('#back').onclick = lockMouse;
 if (!HOST) { for (const s of ['#quick', '#make', '#join', '#code']) $(s).disabled = true; $('#soon').hidden = false; }
 if (from) $('#home').href = './?game=' + (from === 'gilla' ? 'gilla' : 'gtag');
@@ -471,7 +564,7 @@ function remote(o, now) {
   }
   return st;
 }
-let dodge=null,tauntT=0;
+let dodge=null,tauntT=0,combo=0,comboAt=-Infinity;
 function dodged(now){
   const p=body.p;let best=5.5;
   for(const o of people.values()){
@@ -490,7 +583,6 @@ function brag(now){
   dodge=null;tauntT=now+4000;
   model.ankles(o.bandit);sample('ankles',.55);link.send({t:'ankles',id:o.id});
 }
-const calm=matchMedia('(prefers-reduced-motion: reduce)');
 let rush=0;
 const streaks=new THREE.LineSegments(new THREE.BufferGeometry(),new THREE.LineBasicMaterial({color:0xffffff,transparent:true,opacity:0,depthWrite:false,fog:false}));
 const gusts=Array.from({length:34},()=>({a:Math.random()*Math.PI*2,r:1.7+Math.random()*2.2,z:Math.random()*11,l:.7+Math.random()*1.3}));
@@ -572,19 +664,35 @@ function slideEffects(actor,s,now,point){
   actor.riding=!!riding;
   actor.rideTime=riding?s.slide.t:0;
 }
+const tools=helpers(scene,gl,model,idle.p);
+const take=replay({scene,cam,canvas,gl,world,notify:note,
+  open(){
+    clearInput();state='replay';root.dataset.on='replay';document.body.prepend(canvas);
+    model.root.visible=false;streaks.visible=false;tools.boxes(people,false);size();
+  },
+  close(){
+    state='menu';root.dataset.on='menu';$('#preview').append(canvas);
+    model.root.visible=true;size();menu();
+  }
+});
+friends({getRoom:()=>state==='play'?code:null,getName:()=>nameBox.value.trim()||me.shown||me.name||'Player',
+  join:c=>{$('#code').value=c;selectPane('online');enter('join')}});
 function frame(now) {
   if(!fpsCounter.hidden && state==='play')sampleFps(now);
   else if(fpsStart!==null)resetFps();
   requestAnimationFrame(frame); const raw = (now - last) / 1000, dt = Math.min(0.05, Math.max(0.001, raw)); last = now; if (raw < 0.2) { avg += (raw - avg) * 0.03; if (prefs.adaptive==='on' && ++frames > 200 && avg > 1 / 38 && ratio > presets[quality.value][2]) { scale *= Math.max(presets[quality.value][2]/ratio,.85); frames = 60; size(); } }
+  if(take.frame(dt,now))return;
+  if(!$('#combo').hidden&&(prefs.comboFx==='off'||now-comboAt>2400))$('#combo').hidden=true;
   link?.step(); let s = idle, tt = now / 1000;
   if (state === 'play' && body) {
-    const self = people.get(mine), hot = !!self?.hot, frozen = !$('#pause').hidden || performance.now() < freeze || phase === 'over'; const inp = frozen ? { x: 0, z: 0, jump: false } : input(); acc = Math.min(0.1, acc + dt); while (acc > 1 / 120) { const startMs=now-acc*1000;
+    const self = people.get(mine), hot = !!self?.hot, frozen = !$('#pause').hidden || performance.now() < freeze || phase === 'over' && mode !== 'bomb'; const inp = frozen ? { x: 0, z: 0, jump: false } : input(); acc = Math.min(0.1, acc + dt); while (acc > 1 / 120) { const startMs=now-acc*1000;
       inp.press=null;
       if(taps.length && taps[0]<=startMs+1000/120){
         const at=taps.shift();if(!frozen)inp.press=body.time+(at-startMs)/1000;
       }
       if(frozen)body.juke=body.want=body.feint=body.emote=null;else{inp.juke=juke;inp.emote=emote}
       juke=emote=null;
+      if(cheer&&body.mode==='ground'&&!inp.x&&!inp.z&&!inp.jump){if(now<cheer)inp.emote='jump';cheer=0}
       body.easy=roomEasy;
       body.step(1 / 120, inp, hot);
       if(inVoid(body.p)){
@@ -608,7 +716,7 @@ function frame(now) {
     if(dodge)brag(now);
     const sp = Math.hypot(body.v.x, body.v.z);
     if (now > sendT) { const still = sp < 0.05 && Math.abs(body.v.y) < 0.05 && body.mode === 'ground'; if (!still || now > sentStill || body.sentEmote!==body.emote || body.sentCamp!==body.camp || Math.abs(body.sentYaw-body.viewYaw)+Math.abs(body.sentPitch-body.viewPitch)>.025) { body.sentYaw=body.viewYaw;body.sentPitch=body.viewPitch;body.sentEmote=body.emote;body.sentCamp=body.camp;link.send({ t: 's', s: pack(body) }); sentStill = now + 1000; } sendT = now + 95; }
-    if (hot && !frozen && phase === 'play' && now > tagT) for (const o of people.values()) if (o.id !== mine && !o.hot && o.s && now > o.safe && Math.hypot(o.s.p.x - body.p.x, o.s.p.y - body.p.y, o.s.p.z - body.p.z) < NEAR) { link.send({ t: 'tag', id: o.id }); tagT = now + 180; model.strike(o.bandit); break; }
+    if (hot && !frozen && phase === 'play' && now > tagT) for (const o of people.values()) if (o.id !== mine && !o.hot && !o.out && o.s && now > o.safe && Math.hypot(o.s.p.x - body.p.x, o.s.p.y - body.p.y, o.s.p.z - body.p.z) < NEAR) { link.send({ t: 'tag', id: o.id }); tagT = now + 180; model.strike(o.bandit); break; }
     const how=body.result?.until>body.time?body.result.label:body.beat?({wall:body.slick?'Slippery • keep tapping or hold Space':body.mode==='pinch'?'Hug and push down':body.duo&&body.beat.lucio?'Lucio! Look up to go higher':body.two?'Tap to jump across':'Tap on contact',catch:'Tap to push off the branch'})[body.beat.kind]:body.offer?body.offer.branch?'Tap to push off the branch':'Tap to plant on the wall':!touchy&&!held?'Click and drag to look around':'';
     $('#tip').textContent=wheel.open?'':now<hintT?hint:how;
     if (now > boardT) { boardT = now + 500; board(); }
@@ -619,12 +727,15 @@ function frame(now) {
   model.headless=eyes>.6;
   const own=people.get(mine);if(own?.crown)own.crown.visible=eyes<.05;
   const crowd=[...people.values()].map(o=>{o.bandit.num=o.id;return o.bandit});for(const b of crowd)b.seek(state==='play'&&phase==='play'?crowd:[]);
-  const serverTime=link?.now()??Date.now();
+  const serverTime=link?.now()??Date.now(),fuseLeft=tickBomb(now),bombOn=mode==='bomb'&&phase==='play'&&!!link;
+  if(!people.has(mine))model.mood(dt,0);
+  for(const o of people.values()){o.bandit.panic=bombOn?Math.max(0,1-fuseLeft/8000):0;o.bandit.mood(dt,bombs.beat*(.07+.7*o.bandit.panic));if(o.tag)o.tag.material.opacity=o.out?.45:1}
   model.clock=serverTime;
   const snowText=model.snow?.action==='pick'?'Throw':'Snowball';
   if($('#snowball').textContent!==snowText)$('#snowball').textContent=snowText;
   if(body)slideEffects(model,s,now,null);
   else {model.riding=false;model.slideUntil=0;model.cryAt=null}
+  model.dynamicHands=prefs.dynamicHands==='on';
   model.update(s, dt);
   if(body)footsteps(model,body,null,now);
   else {model.onMetal=false;model.nextMetal=0}
@@ -636,12 +747,14 @@ function frame(now) {
     const k=player.react(st.ev);
     player.clock=serverTime;
     slideEffects(player,st,now,st.p);
+    player.dynamicHands=model.dynamicHands;
     player.update(st,dt);
     if(k===EV.fling)sample('bark',.48,st.p);
     if(k===EV.bounce)impact(player,surfaceAt(st.p),.5,st.p,now);
     if(body&&Math.hypot(body.p.x-st.p.x,body.p.y-st.p.y,body.p.z-st.p.z)<28)
       footsteps(player,st,st.p,now,k===EV.land);
   }
+  bombs.update(dt,people,bombOn,fuseLeft,fuseMs/1000,cam,(id,at)=>sample('bombLand',id===mine?1:.9,id===mine?null:at));
   if (state === 'play' && body) {
     eye.set(body.p.x, body.p.y + 0.56, body.p.z); if (aim.distanceTo(eye) > 6) aim.copy(eye); aim.x += (eye.x - aim.x) * dampK(26, dt); aim.z += (eye.z - aim.z) * dampK(26, dt); aim.y += (eye.y - aim.y) * dampK(15, dt);
     const front=me.view==='front'?-1:1,far=me.view==='far'?1.75:1;
@@ -704,7 +817,10 @@ function frame(now) {
       note(from===mine?'Hit '+people.get(to).name+'!':'Snowball from '+(people.get(from)?.name||'another player'));
     }
   });
+  if(body&&state==='play')take.sample(now,people,mine,localTime.value==='room'?skyMode:localTime.value,mode);
+  tools.boxes(people,state==='play'&&prefs.hitboxes==='on');
   world.tick(tt, s.p, serverTime,localTime.value==="room"?skyMode:localTime.value); gl.render(scene, cam);
+  tools.preview(wheel.open?wheel.at:-1,dt);
 }
 root.dataset.on = 'menu'; menu(); await document.fonts.load('20px Minecraft').catch(() => {}); requestAnimationFrame(frame); $('#load').remove();
 if (location.hostname === '127.0.0.1' || location.hostname === 'localhost') window.bb = debug;

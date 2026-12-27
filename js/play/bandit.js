@@ -1,3 +1,4 @@
+import {contactPose} from './contact.js';
 import {slidePose} from './slide.js';
 import { palmHeight, ground, perch } from './world.js';
 import { R } from './body.js';
@@ -16,6 +17,7 @@ const rockTint=new THREE.Color(...ROCK_RED);
 const gameLava=()=>skinTex('lava',3.4);
 const SIZE={gorilla:1.08,gilla:1.29};
 const clampTo=(x,a,b)=>Math.max(a,Math.min(b,x));
+const plain=v=>v==='bomb'?false:v;
 const mirror=(s,h)=>{
   if(!h)return h;
   const lat=2*((s.p.x-h.x)*-s.n.z+(s.p.z-h.z)*s.n.x);
@@ -23,7 +25,7 @@ const mirror=(s,h)=>{
 };
 export class Bandit {
   constructor(look){
-    this.root=new THREE.Group();
+    this.root=new THREE.Group();this.palmOut=new THREE.Vector3();this.grips={L:0,R:0};this.bombIn=1;this.bombHand=1;
     this.age=0;this.nextGesture=.35;this.gaze=[0,0];this.ev=-1;this.sq=this.sqv=this.phase=this.launch=this.slip=this.fell=0;
     this.shade=new THREE.Mesh(new THREE.PlaneGeometry(1,1),new THREE.MeshBasicMaterial({map:glow,color:0,transparent:true,opacity:.5,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2}));
     this.shade.renderOrder=1;this.root.add(this.shade);
@@ -77,28 +79,29 @@ export class Bandit {
   get hot(){return !!this.tagged}
   set hot(value){
     if(this.tagged===value)return;
+    const before=plain(this.tagged);
     this.tagged=value;
-    if(this.rig.mesh)this.applySkin(this.rig);
+    if(this.rig.mesh&&before!==plain(value))this.applySkin(this.rig);
   }
   async applySkin(g){
-    const version=this.version=(this.version||0)+1;
+    const version=this.version=(this.version||0)+1,tagged=plain(this.tagged);
     if(!this.gl){
-      const kind=this.tagged||this.skin;
+      const kind=tagged||this.skin;
       await g.setFur(kind);
       if(version!==this.version)return;
-      if(kind==='rock'&&!this.tagged)g.bodyMat.color.setHex(0xffffff);
+      if(kind==='rock'&&!tagged)g.bodyMat.color.setHex(0xffffff);
       return;
     }
-    const plain=this.tagged&&gilla.TAGGERS.some(([id])=>id===this.skin);
-    await g.setFur(plain?null:this.skin);
+    const bare=tagged&&gilla.TAGGERS.some(([id])=>id===this.skin);
+    await g.setFur(bare?null:this.skin);
     if(version!==this.version)return;
     if(this.skin==='rock')g.u.uSkinTint.value.setHex(0xffffff);
-    if(this.hot){
-      const texture=this.tagged==='rock'
+    if(tagged){
+      const texture=tagged==='rock'
         ?await skinTex('rock',1)
         :await gameLava();
       if(version!==this.version)return;
-      if(this.tagged==='rock'){
+      if(tagged==='rock'){
         // Gilla shares a material across fur, face and chest. Only replace the fur.
         g.bodyMat.map=g.furTex;
         g.bodyMat.color.setHex(0xffffff);
@@ -108,17 +111,59 @@ export class Bandit {
       }else g.bodyMat.map=texture;
       g.u.uFur.value=0;
     }
-    const rock=this.tagged==='rock';
+    const rock=tagged==='rock';
     if(!g.baseShader)g.baseShader=g.bodyMat.onBeforeCompile;
     g.bodyMat.onBeforeCompile=rock?function(shader,renderer){
       g.baseShader.call(this,shader,renderer);
       shader.fragmentShader='uniform sampler2D uRock; uniform vec3 uRockTint;\n'+shader.fragmentShader.replace(
         'vec4 mk=', 'diffuseColor.rgb=mix(diffuseColor.rgb,texture2D(uRock,vMapUv*3.).rgb*uRockTint,rm);vec4 mk=');
     }:g.baseShader;
-    const glow=this.tagged==='lava';
+    const glow=tagged==='lava';
     g.bodyMat.emissiveMap=glow?g.bodyMat.map:null;
     g.bodyMat.emissive.setHex(glow?0xffffff:0);
     g.bodyMat.emissiveIntensity=.7;g.bodyMat.needsUpdate=true;
+  }
+  bombSpot(out){
+    const g=this.rig;
+    if(!g.mesh)return out.copy(this.root.position).setY(this.root.position.y+.6);
+    if(!this.bombIn){
+      const y=this.root.rotation.y;
+      return g.b.torso.getWorldPosition(out).add(this.palmOut.set(-Math.sin(y)*.4,.27,-Math.cos(y)*.4));
+    }
+    const side=this.bombIn>0?'L':'R',hand=g.b['hand.'+side],x=side==='R'?.03:-.03;
+    out.set(x,-.09,.005).applyQuaternion(g.hq[side]);hand.localToWorld(out);
+    hand.getWorldPosition(this.palmOut);this.palmOut.subVectors(out,this.palmOut).normalize();
+    return out.addScaledVector(this.palmOut,.145);
+  }
+  char(){this.soot=1}
+  mood(dt,heat){
+    const g=this.rig,mats=[g.mesh?.material].flat().filter(Boolean);
+    if(!mats.length)return;
+    if(this.soot>0||this.sooty){
+      this.soot=Math.max(0,(this.soot||0)-dt/4.5);
+      const k=1-.9*Math.min(1,this.soot*1.8),was=this.sooty||new Map(),next=new Map();
+      for(const m of mats){
+        const old=was.get(m),base=old&&m.color.equals(old.now)?old.base:m.color.clone();
+        m.color.copy(base).multiplyScalar(k);next.set(m,{base,now:m.color.clone()});
+      }
+      this.sooty=this.soot>0?next:null;
+    }
+    const m=g.bodyMat;
+    if(this.tagged==='bomb'&&!m.emissiveMap){m.emissive.setRGB(heat*.75,heat*.04,0);this.flush=true}
+    else if(this.flush){if(!m.emissiveMap)m.emissive.setHex(0);this.flush=false}
+    this.ghost=(this.ghost||0)+((this.out?1:0)-(this.ghost||0))*(1-Math.exp(-3*dt));
+    const faint=this.out||this.ghost>.02;
+    if(!faint&&!this.faint)return;
+    const all=new Set();g.root.traverse(o=>{if(o.isMesh)for(const q of [o.material].flat())all.add(q)});
+    this.faint=faint?this.faint||new Map():this.faint;
+    for(const q of all){
+      let o=this.faint.get(q);
+      if(!o){o={t:q.transparent,a:q.opacity};this.faint.set(q,o)}
+      const clear=faint||o.t;
+      if(q.transparent!==clear){q.transparent=clear;q.needsUpdate=true}
+      q.opacity=faint?o.a*(1-.68*this.ghost):o.a;
+    }
+    if(!faint)this.faint=null;
   }
   react(ev){
     if(this.ev===ev)return 0;
@@ -146,7 +191,7 @@ export class Bandit {
   seek(list){
     let best=2.7,at=null;
     if(this.hot)for(const o of list){
-      if(o===this||o.hot||!o.root.visible)continue;
+      if(o===this||o.hot||o.out||!o.root.visible)continue;
       const d=o.root.position.distanceTo(this.root.position);
       if(d<best){best=d;at=o.root.position}
     }
@@ -371,6 +416,9 @@ export class Bandit {
       if(touch.who.root.visible&&touch.who.root.position.distanceTo(this.root.position)<2.6)touch.at.copy(touch.who.root.position);
       if(touch.age>.5||reset)this.touch=null;
     }
+    const carry=this.tagged==='bomb'&&!s.preview,busy=pinch||climb&&s.duo||s.mode==='swing';
+    if(climb&&!busy&&s.hand)this.bombHand=-s.hand;else if(this.snow)this.bombHand=1;
+    this.bombIn=busy||climb&&this.snow&&this.bombHand<0?0:this.bombHand;
     const prey=touch?touch.at:this.prey;
     let wish=0;
     const reachAt=this.reachAt??=new THREE.Vector3(0,.4,.6);
@@ -386,6 +434,7 @@ export class Bandit {
         else if(!touch&&to.x*this.tagHand<-.35)this.tagHand*=-1;
       }
     }
+    if(carry&&this.bombIn)this.tagHand=this.bombIn;
     this.tagging=(this.tagging||0)+(wish-(this.tagging||0))*(1-Math.exp(-(touch?34:9)*dt));
     const tagging=this.tagging;
     if(tagging>.01){
@@ -434,6 +483,10 @@ export class Bandit {
     const lean=crossing?.42*beside*sin(PI*clamp(progress*1.1,0,1)):beside?.15*beside*sin(2*PI*progress):leap?-.5*leap.side*sin(PI*clamp(leap.age/.5,0,1)):grounded&&!juke?-drive*(.07+.13*pace)*cos(wave+.24):0;
     this.sway=(this.sway||0)+(lean-(this.sway||0))*(1-Math.exp(-20*dt));
     this.lastHand=s.hand;this.climbing=climb;this.lastGrip=climb?s.h.y:null;
+    const worried=this.tagged==='bomb'&&grounded&&!juke&&!act&&!s.preview&&!talking&&!this.snow?(1-drive)*(1-tagging):0;
+    this.worry=(this.worry||0)+(worried-(this.worry||0))*(1-Math.exp(-11*dt));
+    const worry=this.worry,fret=7+11*(this.panic||0);
+    if(worry>.01){pose.y+=.018*sin(this.age*fret*2)*worry;pose.torso[2]=blend(pose.torso[2],5*sin(this.age*fret),worry)}
     for(const side of ['L','R']){
       const sign=side==='L'?1:-1,a=pose[side];
       const ph=this.phase+(sign===1?0:.5-.07*pro),u=ph%1;
@@ -642,6 +695,11 @@ export class Bandit {
         a.t=[...e.t];a.p=[...e.p];a.f=e.f;a.i=e.i;a.th=e.th||0;
         if(e.d)a.d=e.d.map(v=>[...v]);
       }
+      if(worry>.01&&sign!==this.bombIn){
+        const w=this.age*fret+(sign===1?0:PI*.6),up=[sign*(.4+.06*cos(w)),.56+.1*sin(w),.16+.05*cos(w*.5)];
+        a.t=a.t.map((v,i)=>blend(v,up[i],worry));a.p=a.p.map((v,i)=>blend(v,[sign,.1,-.35][i],worry));
+        a.d=[[sign*.25,1,.1],[-sign*.8,.35,.1]];a.f=blend(a.f,.12,worry);a.i=blend(a.i,.08,worry);
+      }
       if(feint){
         const age=this.feintAge,go=smooth(clamp(age/.1,0,1)),lead=s.hand>0?-1:1;
         if(feint.kind==='branch'){
@@ -668,6 +726,13 @@ export class Bandit {
         a.d=[[dir.x,dir.y+wag*1.5,dir.z],[-sign*.45,-.85,.1]];
         a.f=blend(a.f,1,mocking);a.i=blend(a.i,0,mocking);a.th=.6*mocking;pinned=false;
       }
+      const grip=this.grips[side]+=((carry&&sign===this.bombIn?1:0)-this.grips[side])*(1-Math.exp(-(carry?17:9)*dt));
+      if(grip>.01){
+        const fear=this.panic||0,shake=.02*fear*sin(this.age*41),bob=.02*sin(this.age*2.4)+.035*drive*cos(2*wave);
+        const hold=[sign*(.43+.07*fear)+shake,.3+.09*fear+bob,.2-.04*fear+.05*drive];
+        a.t=a.t.map((v,i)=>blend(v,hold[i],grip));a.p=a.p.map((v,i)=>blend(v,[sign*.8,-.7,-.4][i],grip));
+        a.d=[[sign*.3,.05,1],[0,1,0]];a.f=blend(a.f,.2,grip);a.i=blend(a.i,.2,grip);a.th=.1*grip;pinned=false;
+      }
       if(tagging>.01&&sign===this.tagHand){
         const from=new THREE.Vector3(sign*.17,.38,.02),dir=reachAt.clone().sub(from),len=dir.length()||1;
         const pull=touch?smooth(clamp((touch.age-.2)/.22,0,1)):0,open=touch?1-.45*pull:.72;
@@ -681,7 +746,9 @@ export class Bandit {
         pinned=false;
       }
       const last=this.lastPose?.[side],track=(this.tracks??={})[side]??={v:[0,0,0],off:[0,0,0],planted:false};
-      const planted=pinned||!juke&&!act&&grounded&&!(talking&&sign===mock.side)&&!!this.palms[side]&&u<contact&&drive>.65;
+      const planted=pinned||!juke&&!act&&grounded&&!(talking&&sign===mock.side)&&grip<.2&&!!this.palms[side]&&u<contact&&drive>.65;
+      if(planted&&this.dynamicHands!==false&&!s.slide&&!s.preview&&!this.snow&&a.d)
+        contactPose(g,a,track,palm,sign,climb,dt);
       if(!last){track.v.fill(0);track.off.fill(0)}
       else{
         if(planted){
@@ -692,7 +759,7 @@ export class Bandit {
             track.v[i]=clamp((a.t[i]-last.t[i])/Math.max(dt,.004),-5,5)*.6;
           }
         }else{
-          const w=talking&&sign===mock.side?48:feint?46:tagging>.3&&sign===this.tagHand?(touch?58:26):s.mode==='air'&&(fling||land)?38:climb?36+75*strike:act?40:juke?44:grounded?46+16*pro:leap?32:26,goal=a.t,at=[...last.t];
+          const w=talking&&sign===mock.side?48:feint?46:tagging>.3&&sign===this.tagHand?(touch?58:26):s.mode==='air'&&(fling||land)?38:climb?36+75*strike:act?40:juke?44:worry>.3?30:grip>.3?42:grounded?46+16*pro:leap?32:26,goal=a.t,at=[...last.t];
           for(let left=dt;left>1e-6;left-=1/240){
             const h=Math.min(left,1/240);
             for(let i=0;i<3;i++){track.v[i]+=((goal[i]-at[i])*w*w-1.6*w*track.v[i])*h;at[i]+=track.v[i]*h}
@@ -729,6 +796,19 @@ export class Bandit {
       this.lastPose=clonePose(pose);
       slidePose(this,s,pose);
     }
+    if(this.stumbleAt!=null){
+      const t=(performance.now()-this.stumbleAt)/1000;
+      if(t>=.78)this.stumbleAt=null;
+      else if(grounded&&!act&&!s.slide){
+        const k=smooth(clamp(t/.14,0,1))*smooth(clamp((.78-t)/.4,0,1));
+        this.lastPose=clonePose(pose);
+        pose.torso[0]+=k*22;pose.torso[2]+=k*16*sin(10*t);pose.y-=k*.1;
+        for(const side of ['L','R']){
+          const sign=side==='L'?1:-1,a=pose[side];
+          a.t=a.t.map((v,i)=>blend(v,[sign*.66,.17+sign*.25*sin(12*t),.41][i],k));
+        }
+      }
+    }
     snowPose(this,s,pose);
     g.applyPose(pose);
     followSnow(this,this.root.parent);
@@ -738,6 +818,7 @@ export class Bandit {
       if(seen&&((seen.age+=dt)>1.3||!seen.who.root.visible||seen.who.root.position.distanceTo(this.root.position)>9))this.watch=null;
       const eyeOn=this.watch?this.watch.who.root.position:this.prey;
       let turnTo=angle(view+spin-yaw),tiltTo=pitch,care=0;
+      if(worry>.01){const u=sin(this.age*1.9);const peek=smooth(clamp(u*2-.3+(this.panic||0),0,1))*worry;turnTo+=(this.bombIn*.75-turnTo)*peek+.12*sin(this.age*(3+5*(this.panic||0)))*worry;tiltTo+=(-.12-tiltTo)*peek}
       if(eyeOn){
         const ex=eyeOn.x-this.root.position.x,ey=eyeOn.y-this.root.position.y,ez=eyeOn.z-this.root.position.z,flat=hypot(ex,ez);
         const bearing=angle(Math.atan2(ex,ez)-yaw);

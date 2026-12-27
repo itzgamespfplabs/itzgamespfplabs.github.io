@@ -1,7 +1,7 @@
 export const LIVE = 'wss://branch-bandits.itzgame-pfplabs.workers.dev';
 const local = ['localhost', '127.0.0.1'].includes(location.hostname);
 export const HOST = local && new URLSearchParams(location.search).has('dev') ? 'ws://127.0.0.1:8787' : LIVE;
-export async function quick() { const r = await fetch(HOST.replace(/^ws/, 'http') + '/quick', { signal: AbortSignal.timeout(9000) }); if (!r.ok) throw new Error('quick'); return (await r.json()).code; }
+export async function quick(kind) { const r = await fetch(HOST.replace(/^ws/, 'http') + '/quick' + (kind === 'bomb' ? '?mode=bomb' : ''), { signal: AbortSignal.timeout(9000) }); if (!r.ok) throw new Error('quick'); return (await r.json()).code; }
 export const newCode = () => Array.from({ length: 5 }, () => 'BCDFGHJKLMNPQRSTVWXZ'[Math.floor(Math.random() * 20)]).join('');
 export function online(hi, on, code, pub, gone) {
   return new Promise((ok, no) => {
