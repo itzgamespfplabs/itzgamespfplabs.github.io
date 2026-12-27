@@ -1,7 +1,7 @@
 let ac, out; export let quiet = localStorage.getItem('cc-mute') === '1';
 export const hush = () => { quiet = !quiet; if(out)out.gain.value=quiet?0:.32;syncForest(); localStorage.setItem('cc-mute', quiet ? '1' : '0'); return quiet; };
 export function wake() { if (!ac) { ac = new AudioContext(); out = ac.createGain(); out.gain.value = quiet?0:0.32; out.connect(ac.destination); } if (ac.state === 'suspended') ac.resume(); }
-const files={wee:'wee.mp3',ohNo:'oh-no.mp3',tagged:'tagged.mp3',everyone:'everyone-tagged.wav',keyboard:'keyboard.ogg',wood:'wood.wav',concrete:'concrete.mp3',snow:'snow.wav',bark:'bark.wav',slide:'slide.wav',metal:'metal.wav'};
+const files={wee:'wee.mp3',ohNo:'oh-no.mp3',tagged:'tagged.mp3',ankles:'ankles.mp3',everyone:'everyone-tagged.wav',keyboard:'keyboard.ogg',wood:'wood.wav',concrete:'concrete.mp3',snow:'snow.wav',bark:'bark.wav',slide:'slide.wav',metal:'metal.wav'};
 const clips=new Map();
 for(const [id,file] of Object.entries(files)){
   const bytes=fetch('sfx/'+file).then(r=>r.arrayBuffer());

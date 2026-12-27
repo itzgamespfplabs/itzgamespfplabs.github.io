@@ -140,7 +140,7 @@ const clock = (ms) => { const s = Math.max(0, Math.floor(ms / 1000)); return Mat
 function board() {
   const now = link ? link.now() : 0, list = [...people.values()].map((p) => ({ ...p, time: p.hot ? p.best : Math.max(p.best, now - p.free) })).sort((a,b)=>a.id-b.id);
   const hot = list.filter((p) => p.hot), mineP = people.get(mine), t = mode === 'free' ? 'Free roam' : mode === 'tag' ? 'Tag' : 'Infection'; $('#mode').textContent = t;
-  $('#goal').textContent = mode === 'free' ? 'Waiting for playersâ€¦' : phase === 'over' ? 'Everyone is lava! New round soon.' : mineP?.hot ? (mode==='tag'?'You’re it! Tag someone.':'You are lava! Tag someone.') : mode === 'tag' ? `${hot[0]?.name || 'Someone'} is it. Run!` : `${hot.length} lava, ${list.length - hot.length} left. Run!`; $('#goal').classList.toggle('hot', !!mineP?.hot && phase === 'play');
+  $('#goal').textContent = mode === 'free' ? 'Waiting for playersâ€¦' : phase === 'over' ? 'Everyone is lava! New round soon.' : mineP?.hot ? (mode==='tag'?'You\'re it! Tag someone.':'You are lava! Tag someone.') : mode === 'tag' ? `${hot[0]?.name || 'Someone'} is it. Run!` : `${hot.length} lava, ${list.length - hot.length} left. Run!`; $('#goal').classList.toggle('hot', !!mineP?.hot && phase === 'play');
   sign?.show(code,mode,roomEasy,list.map(p=>({name:p.name,color:p.color,tags:p.tags,hot:p.hot,bot:p.bot,best:mode==='free'?'':clock(p.time)})));
 }
 let bannerT; const banner = (t, k = '') => { const b = $('#banner'); b.textContent = t; b.className = 'show ' + k; clearTimeout(bannerT); bannerT = setTimeout(() => (b.className = ''), 1900); };
@@ -287,7 +287,12 @@ function on(m) {
   }
   if(m.t==='chatno'){clearTimeout(answerT);return line(REFUSED[m.why]||REFUSED.blocked)}
   if (m.t === 'you') { mine = m.id; me.shown = m.name; code = m.code; } else if (m.t === 'room') roster(m);
-  else if (m.t === 'round') { mode = m.mode; if (state === 'play') setTimeout(() => { const p = people.get(mine); if (mode === 'free') return banner('Free roam'); banner(p?.hot ? (mode==='tag'?'You’re it!':'You start lava!') : mode === 'tag' ? 'Tag! Run!' : 'Infection! Run!', p?.hot ? 'hot' : ''); }, 30); }
+  else if (m.t === 'round') { mode = m.mode; if (state === 'play') setTimeout(() => { const p = people.get(mine); if (mode === 'free') return banner('Free roam'); banner(p?.hot ? (mode==='tag'?'You\'re it!':'You start lava!') : mode === 'tag' ? 'Tag! Run!' : 'Infection! Run!', p?.hot ? 'hot' : ''); }, 30); }
+  else if(m.t==='ankles'){
+    const a=people.get(m.by),b=people.get(m.id);if(!a||!b)return;
+    feed(`${a.name} broke ${b.name}'s ankles`);
+    if(m.by!==mine){a.bandit.ankles(b.bandit);sample('ankles',.5,a.bandit.root.position)}
+  }
   else if (m.t === 'over') { banner(`Everyone tagged in ${clock(m.ms)}`);sample('everyone'); }
   else if (m.t === 'tag') { const a = people.get(m.by), b = people.get(m.id); if (!a || !b) return; a.bandit.strike(b.bandit); feed(`${a.name} tagged ${b.name}`); const taggedAt=performance.now(),actor=b.bandit;
     const sad=taggedAt<actor.slideUntil;
@@ -423,6 +428,25 @@ function remote(o, now) {
   }
   return st;
 }
+let dodge=null,tauntT=0;
+function dodged(now){
+  const p=body.p;let best=5.5;
+  for(const o of people.values()){
+    if(o.id===mine||!o.hot||!o.s||!o.bandit.root.visible)continue;
+    const x=p.x-o.s.p.x,y=p.y-o.s.p.y,z=p.z-o.s.p.z,d=Math.hypot(x,y,z)||1,to=(x*o.s.v.x+y*o.s.v.y+z*o.s.v.z)/d;
+    if(d<best&&(to>1||d<2)){best=d;dodge={id:o.id,at:now,d}}
+  }
+}
+function brag(now){
+  const o=people.get(dodge.id),age=now-dodge.at;
+  if(age>1400||!o?.hot||!o.s||people.get(mine)?.hot||phase!=='play'){dodge=null;return}
+  if(age<350||body.juke||body.feint||now<tauntT)return;
+  const x=body.p.x-o.s.p.x,y=body.p.y-o.s.p.y,z=body.p.z-o.s.p.z,d=Math.hypot(x,y,z)||1,v=Math.hypot(o.s.v.x,o.s.v.y,o.s.v.z);
+  const missed=v<1||(x*o.s.v.x+y*o.s.v.y+z*o.s.v.z)/(d*v)<.72||d>dodge.d+1;
+  if(d>10||d<NEAR||!missed)return;
+  dodge=null;tauntT=now+4000;
+  model.ankles(o.bandit);sample('ankles',.55);link.send({t:'ankles',id:o.id});
+}
 const calm=matchMedia('(prefers-reduced-motion: reduce)');
 let rush=0;
 const streaks=new THREE.LineSegments(new THREE.BufferGeometry(),new THREE.LineBasicMaterial({color:0xffffff,transparent:true,opacity:0,depthWrite:false,fog:false}));
@@ -478,7 +502,7 @@ let fpsStart=null,fpsFrames=0;
 function resetFps(){
   fpsStart=null;
   fpsFrames=0;
-  fpsCounter.textContent='– FPS';
+  fpsCounter.textContent='â€“ FPS';
 }
 fpsToggle.onchange=()=>{
   fpsCounter.hidden=fpsToggle.value!=='on';
@@ -532,11 +556,13 @@ function frame(now) {
     body.viewYaw=yaw+Math.PI;body.viewPitch=pitch;
     if (Math.hypot(inp.x, inp.z) > 0.1) body.yaw = Math.atan2(inp.x, inp.z);
     for (const k of body.evs) {
+      if(k==='juke')dodged(now);
       if(k==='juke')impact(model,body.surface||'snow',.88,null,now);
       else if(k==='slap')impact(model,body.contact?.surface||'bark',1,null,now);
       else if(k==='nest')note('Treetop! Stay here to camp, Space to jump off');
       else if(k===EV.land)impact(model,body.surface||'snow',.88,null,now);
       if (k === EV.bounce || k === EV.fling || k === EV.pad) fov += 4; } body.evs.length = 0; s = body; model.react(body.ev);
+    if(dodge)brag(now);
     const sp = Math.hypot(body.v.x, body.v.z);
     if (now > sendT) { const still = sp < 0.05 && Math.abs(body.v.y) < 0.05 && body.mode === 'ground'; if (!still || now > sentStill || body.sentEmote!==body.emote || body.sentCamp!==body.camp || Math.abs(body.sentYaw-body.viewYaw)+Math.abs(body.sentPitch-body.viewPitch)>.025) { body.sentYaw=body.viewYaw;body.sentPitch=body.viewPitch;body.sentEmote=body.emote;body.sentCamp=body.camp;link.send({ t: 's', s: pack(body) }); sentStill = now + 1000; } sendT = now + 95; }
     if (hot && !frozen && phase === 'play' && now > tagT) for (const o of people.values()) if (o.id !== mine && !o.hot && o.s && now > o.safe && Math.hypot(o.s.p.x - body.p.x, o.s.p.y - body.p.y, o.s.p.z - body.p.z) < NEAR) { link.send({ t: 'tag', id: o.id }); tagT = now + 180; model.strike(o.bandit); break; }

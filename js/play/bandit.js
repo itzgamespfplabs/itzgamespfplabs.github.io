@@ -4,7 +4,7 @@ import { R } from './body.js';
 import { wallSide, JUKES, FAKE } from './motion.js';
 import {snowPose,followSnow} from './snow.js';
 import * as THREE from '../../lib/three.module.js';
-import { loadTex, Gorilla, REST_POSE, clonePose } from '../engine.js';
+import { skinTex, ROCK_RED, Gorilla, REST_POSE, clonePose } from '../engine.js';
 import * as gilla from '../gilla.js';
 import {paint} from '../makeup.js';
 import {animOf,sample as animate} from '../anims.js';
@@ -12,19 +12,8 @@ const glow = (() => { const c = document.createElement('canvas'); c.width = c.he
 export const halo = (color, size, opacity = 0.6) => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, color, transparent: true, opacity, depthWrite: false, blending: THREE.AdditiveBlending })); s.scale.setScalar(size); return s; };
 
 
-// Linear tint keeps the light and dark facets of the editor's stone texture.
-const rockTint=new THREE.Color(1.12,.014,.006);
-const lava=new Map();
-function gameLava(repeat=2.4){
-  if(!lava.has(repeat))lava.set(repeat,loadTex(new URL('../../assets/tex/lavasmall.png',import.meta.url).href).then(source=>{
-    const texture=source.clone();
-    texture.wrapS=texture.wrapT=THREE.RepeatWrapping;
-    texture.repeat.set(repeat,repeat);
-    texture.needsUpdate=true;
-    return texture;
-  }));
-  return lava.get(repeat);
-}
+const rockTint=new THREE.Color(...ROCK_RED);
+const gameLava=()=>skinTex('lava',3.4);
 const SIZE={gorilla:1.08,gilla:1.29};
 const clampTo=(x,a,b)=>Math.max(a,Math.min(b,x));
 const mirror=(s,h)=>{
@@ -76,7 +65,7 @@ export class Bandit {
       g.setPaint(gilla.paint(look.makeup));
       jobs.push(g.setEyes(gilla.EYES.some(([id])=>id===look.eye)?look.eye:null));
     }else jobs.push(g.setFace(look.face,img=>paint(img,look.makeup)).catch(()=>g.setFace('classic')));
-    const skin=gl?gilla.SKINS.some(([id])=>id===look.fur):['lava','ice','rock'].includes(look.fur)||g.byId.get(look.fur)?.fur;
+    const skin=gl?[...gilla.SKINS,...gilla.TAGGERS].some(([id])=>id===look.fur):['lava','ice','rock'].includes(look.fur)||g.byId.get(look.fur)?.fur;
     this.skin=skin?look.fur:null;
     jobs.push(this.applySkin(g));
     for(const slot of new Set([...g.worn.keys(),...Object.keys(look.worn),...Object.keys(g.token).filter(k=>['hat','face','neck','body','badge','back','bottom','hands','holdL','holdR','chest','tag'].includes(k))])){
@@ -97,22 +86,17 @@ export class Bandit {
       const kind=this.tagged||this.skin;
       await g.setFur(kind);
       if(version!==this.version)return;
-      if(this.tagged==='rock')g.bodyMat.color.copy(rockTint);
-      if(kind==='lava'){
-        const texture=await gameLava();
-        if(version===this.version){
-          g.bodyMat.map=g.bodyMat.emissiveMap=texture;
-          g.bodyMat.needsUpdate=true;
-        }
-      }
+      if(kind==='rock'&&!this.tagged)g.bodyMat.color.setHex(0xffffff);
       return;
     }
-    await g.setFur(this.skin);
+    const plain=this.tagged&&gilla.TAGGERS.some(([id])=>id===this.skin);
+    await g.setFur(plain?null:this.skin);
     if(version!==this.version)return;
+    if(this.skin==='rock')g.u.uSkinTint.value.setHex(0xffffff);
     if(this.hot){
       const texture=this.tagged==='rock'
-        ?await loadTex(new URL('../../assets/tex/dirtstones.png',import.meta.url).href)
-        :await gameLava(3.4);
+        ?await skinTex('rock',1)
+        :await gameLava();
       if(version!==this.version)return;
       if(this.tagged==='rock'){
         // Gilla shares a material across fur, face and chest. Only replace the fur.
@@ -129,7 +113,7 @@ export class Bandit {
     g.bodyMat.onBeforeCompile=rock?function(shader,renderer){
       g.baseShader.call(this,shader,renderer);
       shader.fragmentShader='uniform sampler2D uRock; uniform vec3 uRockTint;\n'+shader.fragmentShader.replace(
-        'vec4 mk=', 'diffuseColor.rgb=mix(diffuseColor.rgb,texture2D(uRock,vMapUv).rgb*uRockTint,rm);vec4 mk=');
+        'vec4 mk=', 'diffuseColor.rgb=mix(diffuseColor.rgb,texture2D(uRock,vMapUv*3.).rgb*uRockTint,rm);vec4 mk=');
     }:g.baseShader;
     const glow=this.tagged==='lava';
     g.bodyMat.emissiveMap=glow?g.bodyMat.map:null;
@@ -154,6 +138,10 @@ export class Bandit {
     if(!who||this.touch?.age<.25)return;
     this.touch={who,age:0,at:who.root.position.clone()};this.watch={who,age:0};
     who.sqv+=1.6;
+  }
+  ankles(who){
+    if(!who||who===this)return;
+    this.mock={who,age:0,at:who.root.position.clone(),side:0};this.glance=null;this.sqv+=2.4;
   }
   seek(list){
     let best=2.7,at=null;
@@ -277,6 +265,16 @@ export class Bandit {
     if(move!==this.move){this.move=move;this.moveAge=0}else this.moveAge+=dt;
     const spun=juke?smooth(clamp(this.moveAge/JUKES[juke.kind],0,1)):0;
     this.root.rotation.y-=this.twist||0;
+    if(this.mock){
+      const m=this.mock;m.age+=dt;
+      if(m.who.root.visible)m.at.copy(m.who.root.position);
+      if(m.age>2.05||s.slide||s.preview||this.hot||this.cryAt!=null)this.mock=null;
+    }
+    const mock=juke||s.preview?null:this.mock;
+    const jab=t=>t<0?0:t<.09?smooth(t/.09):Math.exp(-(t-.09)*7);
+    const beatOne=mock?jab(mock.age-.12):0,beatTwo=mock?jab(mock.age-.68):0,said=Math.max(beatOne,beatTwo);
+    const mocking=mock?smooth(clamp(mock.age/.1,0,1))*(1-smooth(clamp((mock.age-1.7)/.35,0,1))):0;
+    const taunt=mock?Math.atan2(mock.at.x-s.p.x,mock.at.z-s.p.z):0;
     const spin=juke?.kind==='spin'&&!juke.trunk?2*PI*spun*juke.side:0;
     const dance=grounded&&!s.preview&&!juke&&s.emote?animOf(s.emote):null;
     if((dance?.id||null)!==this.dance){this.dance=dance?.id||null;this.danceAt=this.age}
@@ -284,6 +282,7 @@ export class Bandit {
     this.twist=spin+(this.sway||0);
     this.camping=(this.camping||0)+((grounded&&s.camp&&!act&&!s.preview?1:0)-(this.camping||0))*(1-Math.exp(-7*dt));
     if(s.slide)desired=Math.atan2(-.509,-.861);
+    if(mock&&!climb&&mock.age<1.75)desired=taunt;
     const turn=angle(desired-this.root.rotation.y);
     this.root.position.copy(s.p);
     this.root.rotation.y+=turn*(reset||s.preview?1:1-Math.exp(-(climb?24:16)*dt));
@@ -393,6 +392,20 @@ export class Bandit {
       const push=touch?1:.55;
       pose.torso[1]=blend(pose.torso[1],-this.tagHand*15,tagging*push);
       pose.torso[0]=blend(pose.torso[0],6,tagging*push);
+    }
+    const talking=mocking>.01&&!act&&!pinch&&!(climb&&s.duo)&&s.mode!=='swing'&&!s.feint;
+    if(talking){
+      if(!mock.side){
+        const at=g.root.worldToLocal(mock.at.clone());
+        mock.side=climb?-(s.hand||1):abs(at.x)>.35&&at.z>0?Math.sign(at.x):-1;
+      }
+      if(climb&&mock.side===(s.hand||1))mock.side=-(s.hand||1);
+      if(!climb){
+        pose.torso[0]=blend(pose.torso[0],2+6*said,mocking);
+        pose.torso[1]=blend(pose.torso[1],-mock.side*(8+6*said),mocking);
+        pose.torso[2]=blend(pose.torso[2],mock.side*4*sin(mock.age*5),mocking*(1-drive*.6));
+        pose.y+=(.05*said+.012*sin(mock.age*15)*(1-said))*mocking;
+      }
     }
     const feint=s.preview?null:s.feint,feintDir=new THREE.Vector3();
     this.feintAge=feint?(this.feintAge||0)+dt:0;
@@ -644,6 +657,17 @@ export class Bandit {
         }
         a.d=[[sign*.4,.2,1],[0,-1,.1]];a.f=a.i=.06;pinned=false;
       }
+      if(talking&&sign===mock.side){
+        const from=new THREE.Vector3(sign*.17,.4,0),dir=g.root.worldToLocal(mock.at.clone().setY(mock.at.y+.22)).sub(from).normalize();
+        const t=mock.age,cock=1-smooth(clamp((t-.05)/.1,0,1)),pull=smooth(clamp((t-.5)/.1,0,1))*(1-smooth(clamp((t-.65)/.09,0,1)));
+        const wag=smooth(clamp((t-.85)/.15,0,1))*sin((t-.85)*17)*.055,far=.83-.42*Math.max(cock,pull);
+        const point=from.clone().addScaledVector(dir,far);
+        point.y+=.1*Math.max(cock,pull)+wag;point.x+=sign*.1*Math.max(cock,pull);
+        a.t=a.t.map((v,i)=>blend(v,point.getComponent(i),mocking));
+        a.p=a.p.map((v,i)=>blend(v,[sign*.9,-.25,-.35][i],mocking));
+        a.d=[[dir.x,dir.y+wag*1.5,dir.z],[-sign*.45,-.85,.1]];
+        a.f=blend(a.f,1,mocking);a.i=blend(a.i,0,mocking);a.th=.6*mocking;pinned=false;
+      }
       if(tagging>.01&&sign===this.tagHand){
         const from=new THREE.Vector3(sign*.17,.38,.02),dir=reachAt.clone().sub(from),len=dir.length()||1;
         const pull=touch?smooth(clamp((touch.age-.2)/.22,0,1)):0,open=touch?1-.45*pull:.72;
@@ -657,7 +681,7 @@ export class Bandit {
         pinned=false;
       }
       const last=this.lastPose?.[side],track=(this.tracks??={})[side]??={v:[0,0,0],off:[0,0,0],planted:false};
-      const planted=pinned||!juke&&!act&&grounded&&!!this.palms[side]&&u<contact&&drive>.65;
+      const planted=pinned||!juke&&!act&&grounded&&!(talking&&sign===mock.side)&&!!this.palms[side]&&u<contact&&drive>.65;
       if(!last){track.v.fill(0);track.off.fill(0)}
       else{
         if(planted){
@@ -668,7 +692,7 @@ export class Bandit {
             track.v[i]=clamp((a.t[i]-last.t[i])/Math.max(dt,.004),-5,5)*.6;
           }
         }else{
-          const w=feint?46:tagging>.3&&sign===this.tagHand?(touch?58:26):s.mode==='air'&&(fling||land)?38:climb?36+75*strike:act?40:juke?44:grounded?46+16*pro:leap?32:26,goal=a.t,at=[...last.t];
+          const w=talking&&sign===mock.side?48:feint?46:tagging>.3&&sign===this.tagHand?(touch?58:26):s.mode==='air'&&(fling||land)?38:climb?36+75*strike:act?40:juke?44:grounded?46+16*pro:leap?32:26,goal=a.t,at=[...last.t];
           for(let left=dt;left>1e-6;left-=1/240){
             const h=Math.min(left,1/240);
             for(let i=0;i<3;i++){track.v[i]+=((goal[i]-at[i])*w*w-1.6*w*track.v[i])*h;at[i]+=track.v[i]*h}
@@ -726,7 +750,22 @@ export class Bandit {
         tiltTo=blend(tiltTo,this.stare.pitch,this.staring);
       }
       this.moving={x:s.v.x,y:s.v.y,z:s.v.z};
-      const back=this.lookBack(dt,yaw,turnTo);
+      let sass=0;
+      if(mocking>.01&&!juke){
+        const ex=mock.at.x-this.root.position.x,ey=mock.at.y-this.root.position.y,ez=mock.at.z-this.root.position.z,flat=hypot(ex,ez);
+        const t=mock.age,shake=smooth(clamp((t-.95)/.12,0,1))*(1-smooth(clamp((t-1.6)/.15,0,1)))*sin((t-.95)*19);
+        const b=flat>.2?clamp(angle(Math.atan2(ex,ez)-yaw),-1.9,1.9):0;
+        turnTo+=(b+.2*shake-turnTo)*mocking;
+        tiltTo=blend(tiltTo,clamp(-Math.atan2(ey,Math.max(flat,.3)),-.8,.8)+.24*said-.06,mocking);
+        sass=(mock.side||-1)*.16*mocking*smooth(clamp((t-.6)/.2,0,1));
+      }
+      if(this.gl){
+        const open=mock?Math.max(smooth(clamp((mock.age-.1)/.06,0,1))*(1-smooth(clamp((mock.age-.54)/.08,0,1))),smooth(clamp((mock.age-.66)/.06,0,1))*(1-smooth(clamp((mock.age-1.7)/.18,0,1)))*(.8+.2*sin(mock.age*22))):0;
+        const mo=this.look.mo||{};
+        if(open>.01){g.express({s:0,b:0,x:0,y:0,c:0,...mo,m:Math.max(mo.m||0,open)});this.spoke=true}
+        else if(this.spoke){g.express({m:0,s:0,b:0,x:0,y:0,c:0,...mo});this.spoke=false}
+      }
+      const back=mock?null:this.lookBack(dt,yaw,turnTo);
       let turned=0;
       if(back){
         const at=back.who.root.position,ex=at.x-this.root.position.x,ey=at.y-this.root.position.y,ez=at.z-this.root.position.z,flat=hypot(ex,ez);
@@ -749,7 +788,7 @@ export class Bandit {
           turnTo=blend(turnTo,.12*sin(c*10),k);
         }
       }
-      const q=new THREE.Quaternion().setFromEuler(new THREE.Euler(tiltTo,turnTo,0,'YXZ'));
+      const q=new THREE.Quaternion().setFromEuler(new THREE.Euler(tiltTo,turnTo,sass,'YXZ'));
       g.b.head.quaternion.copy(g.b.torso.quaternion).invert().multiply(q);
     }
   }

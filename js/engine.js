@@ -30,6 +30,14 @@ export function loadTex(url, repeat = true) {
   return texCache.get(url);
 }
 
+export const ROCK_RED = [1.12, .014, .006];
+const zoomed = new Map();
+export function skinTex(kind, repeat) {
+  const k = kind + repeat;
+  if (!zoomed.has(k)) zoomed.set(k, loadTex(base + `assets/tex/${kind === 'lava' ? 'lavasmall' : 'dirtstones'}.png`).then((t) => { const n = t.clone(); n.repeat.set(repeat, repeat); n.needsUpdate = true; return n; }).catch((e) => { zoomed.delete(k); throw e; }));
+  return zoomed.get(k);
+}
+
 export const REST_POSE = {
   torso: [0, 0, 0], head: [0, 0, 0], y: 0,
   L: { t: [0.27, -0.38, 0.03], h: [0, 0, 0], p: [0.4, 0, -1], f: 0.1, i: 0.1, th: 0 },
@@ -182,9 +190,9 @@ export class Gorilla {
 
   async setFur(kind) {
     const k = (this.token.furSkin = {});
-    const T = { lava: 'lavasmall', ice: 'iceberg1', rock: 'dirtstones' };
     let body = this.fur, chest = this.fur, cc = [1, 1, 1], ch = 0, special = !!kind;
-    if (T[kind]) body = await loadTex(base + `assets/tex/${T[kind]}.png`);
+    if (kind === 'lava' || kind === 'rock') body = await skinTex(kind, kind === 'lava' ? 2.4 : 2);
+    else if (kind === 'ice') body = await loadTex(base + 'assets/tex/iceberg1.png');
     else if (kind && this.byId.has(kind)) {
       const f = this.byId.get(kind).fur;
       body = await loadTex(base + `assets/tex/${f.body}.webp`);
@@ -198,6 +206,7 @@ export class Gorilla {
     this.chestMat.map = chan(chest, ch);
     this.chestMat.color.setRGB(...cc);
     this.bodyMat.color.copy(special ? new THREE.Color(1, 1, 1) : this.color || new THREE.Color(1, 1, 1));
+    if (kind === 'rock') this.bodyMat.color.setRGB(...ROCK_RED);
     this.bodyMat.emissive.set(kind === 'lava' ? 0xffffff : 0);
     this.bodyMat.emissiveMap = kind === 'lava' ? this.bodyMat.map : null;
     this.bodyMat.emissiveIntensity = 0.7;

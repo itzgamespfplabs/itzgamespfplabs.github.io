@@ -87,6 +87,10 @@ export class Room {
       const s = m.s; if (!Array.isArray(s) || ![15,18].includes(s.length) || !s.every(num) || Math.abs(s[0]) > 60 || Math.abs(s[2]) > 60 || s[1] < -10 || s[1] > 65) return;
       if (p.s) { const d = Math.hypot(s[0] - p.s[0], s[1] - p.s[1], s[2] - p.s[2]); if (d > 3.5 + (24 * Math.min(1500, t - p.st)) / 1000) p.sus = t + 1500; if (d > 0.05) p.moved = t; }
       p.s = s; p.st = t; p.fresh = true;
+    } else if (m.t === 'ankles') {
+      const q = this.players.get(m.id);
+      if (!q || q === p || p.hot || !q.hot || !p.s || !q.s || this.phase !== 'play' || t < (p.taunt || 0) || Math.hypot(p.s[0] - q.s[0], p.s[1] - q.s[1], p.s[2] - q.s[2]) > 14) return;
+      p.taunt = t + 3500; this.cast({ t: 'ankles', by: id, id: m.id });
     } else if (m.t === 'tag' && num(m.id)) this.tag(id, m.id);
     else if (m.t === 'chat') this.chat(id, m.text);
   }

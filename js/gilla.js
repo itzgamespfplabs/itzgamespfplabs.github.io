@@ -1,4 +1,4 @@
-import { Gorilla, THREE } from './engine.js';
+import { Gorilla, THREE, skinTex, ROCK_RED } from './engine.js';
 import { POSES as BASE } from './poses.js';
 import { ANIMS as MOVES, sample as sampleBase } from './anims.js';
 
@@ -11,6 +11,7 @@ const load = (n, linear = true) => {
 const blank = () => { const c = document.createElement('canvas'); c.width = c.height = 4; return new THREE.CanvasTexture(c); };
 
 export const SKINS = [['dragon', 'Dragon (your colour)'], ['reaper', 'Reaper'], ['void', 'Void walker'], ['gold', 'VIP gold']];
+export const TAGGERS = [['lava', 'Lava'], ['rock', 'Rock']];
 const SKIN = {
   dragon: { t: 'DragonSkin', c: [1, 1, 1], eye: 'slit', tint: 1 },
   reaper: { t: null, c: [0.075, 0.07, 0.085], eye: 'burning' },
@@ -67,12 +68,13 @@ export class Gilla extends Gorilla {
   async dress(geo) {
     const [fur, mask, eye] = await Promise.all([load('Fur'), load('FurMask', false), load('Eye')]);
     this.furTex = fur;
-    this.u = { uMask: { value: mask }, uPaint: { value: blank() }, uTint: { value: new THREE.Color(1, 1, 1) }, uFur: { value: 1 }, uEdge: { value: 0.9 } };
+    this.u = { uMask: { value: mask }, uPaint: { value: blank() }, uTint: { value: new THREE.Color(1, 1, 1) }, uFur: { value: 1 }, uEdge: { value: 0.9 }, uSkin: { value: blank() }, uSkinTint: { value: new THREE.Color(1, 1, 1) }, uSkinZoom: { value: 1 }, uSkinOn: { value: 0 }, uSkinGlow: { value: 0 } };
     this.bodyMat = new THREE.MeshPhongMaterial({ map: fur, specular: 0x000000, shininess: 40 });
     this.bodyMat.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, this.u);
-      s.fragmentShader = 'uniform sampler2D uMask,uPaint;uniform vec3 uTint;uniform float uFur,uEdge;\n' + s.fragmentShader
-        .replace('#include <map_fragment>', '#include <map_fragment>\nfloat rm=texture2D(uMask,vMapUv).r,fm=rm*uFur;diffuseColor.rgb*=mix(vec3(.82),uTint*.8+vec3(.035),fm);vec4 mk=texture2D(uPaint,vMapUv);diffuseColor.rgb=mix(diffuseColor.rgb,mk.rgb,mk.a);')
+      s.fragmentShader = 'uniform sampler2D uMask,uPaint,uSkin;uniform vec3 uTint,uSkinTint;uniform float uFur,uEdge,uSkinZoom,uSkinOn,uSkinGlow;\n' + s.fragmentShader
+        .replace('#include <map_fragment>', '#include <map_fragment>\nfloat rm=texture2D(uMask,vMapUv).r,fm=rm*uFur;diffuseColor.rgb*=mix(vec3(.82),uTint*.8+vec3(.035),fm);vec3 sk=texture2D(uSkin,vMapUv*uSkinZoom).rgb*uSkinTint;diffuseColor.rgb=mix(diffuseColor.rgb,sk,rm*uSkinOn);vec4 mk=texture2D(uPaint,vMapUv);diffuseColor.rgb=mix(diffuseColor.rgb,mk.rgb,mk.a);')
+        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance+=sk*rm*uSkinOn*uSkinGlow*(1.-mk.a);')
         .replace('#include <opaque_fragment>', 'float rimE=smoothstep(.62,.8,1.-abs(dot(normalize(normal),normalize(vViewPosition))))*smoothstep(.15,.5,normal.x);outgoingLight+=rimE*uEdge*rm;\n#include <opaque_fragment>');
     };
     this.eyeMat = new THREE.MeshPhongMaterial({ map: eye, specular: 0x666666, shininess: 90, emissive: 0x000000 });
@@ -82,10 +84,11 @@ export class Gilla extends Gorilla {
   setColor(hex) { this.color = new THREE.Color(hex); if (!this.special) this.u.uTint.value.copy(this.color); }
 
   async setFur(kind) {
-    const k = (this.token.furSkin = {}), s = SKIN[kind], t = s?.t ? await load(s.t) : this.furTex;
+    const k = (this.token.furSkin = {}), s = SKIN[kind], t = s?.t ? await load(s.t) : this.furTex, tagger = TAGGERS.some(([id]) => id === kind), skin = tagger ? await skinTex(kind, 1) : null;
     if (this.token.furSkin !== k) return;
-    this.special = !!s && !s.tint; this.skinEye = s?.eye;
-    this.bodyMat.map = t; this.u.uFur.value = s && !s.tint ? 0 : 1; this.u.uTint.value.copy(this.color || new THREE.Color(1, 1, 1));
+    const u = this.u; u.uSkinOn.value = tagger ? 1 : 0; if (tagger) { u.uSkin.value = skin; u.uSkinZoom.value = kind === 'lava' ? 3.4 : 3; u.uSkinGlow.value = kind === 'lava' ? 0.7 : 0; u.uSkinTint.value.setRGB(...(kind === 'rock' ? ROCK_RED : [1, 1, 1])); }
+    this.special = tagger || !!s && !s.tint; this.skinEye = s?.eye;
+    this.bodyMat.map = t; this.u.uFur.value = s && !s.tint ? 0 : 1; this.u.uTint.value.copy(!tagger && this.color || new THREE.Color(1, 1, 1));
     this.bodyMat.color.setRGB(...(s ? s.c : [1, 1, 1])); if (s?.shine) this.bodyMat.color.multiplyScalar(1.3);
     this.bodyMat.specular.set(s?.shine ? 0xffe08a : 0); this.bodyMat.needsUpdate = true;
     await this.setEyes(this.eyePick);

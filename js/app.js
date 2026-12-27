@@ -482,7 +482,8 @@ const PANELS = {
       el('h3', {}, 'Colour code'), el('div', { className: 'mixer' }, el('div', { className: 'lanes' }, ...lanes), el('div', { className: 'code' }, sw, box)),
       el('h3', {}, 'Quick colours'), el('div', { className: 'grid', style: '--w:72px' }, ...COLOURS.map(([c, n]) => tile(el('span', { className: 'dot', style: `background:${hex(c)}` }), n, () => !fixedFur() && S.code === c, () => setCode(c)))),
       el('h3', {}, 'Special fur'), el('div', { className: 'grid' },
-        ...GILLA ? gilla.SKINS.map(([k, n], i) => tile(strip('skins', i, gilla.SKINS.length), n, () => S.fur === k, () => skin(k))) : [['lava', 'Lava', 'lavasmall'], ['ice', 'Ice', 'iceberg1'], ['rock', 'Rock', 'dirtstones']].map(([k, n, t]) => tile(el('img', { src: `assets/tex/${t}.png`, className: 'px', alt: '' }), n, () => S.fur === k, () => skin(k))),
+        ...[['lava', 'Lava', 'lavasmall', '#fff'], ['rock', 'Rock', 'dirtstones', '#ff2114']].map(([k, n, t, c]) => tile(el('i', { style: `background:url(assets/tex/${t}.png) 0 0/45% repeat ${c};background-blend-mode:multiply;image-rendering:pixelated;border-radius:5px` }), n, () => S.fur === k, () => skin(k))),
+        ...GILLA ? gilla.SKINS.map(([k, n], i) => tile(strip('skins', i, gilla.SKINS.length), n, () => S.fur === k, () => skin(k))) : [['ice', 'Ice', 'iceberg1']].map(([k, n, t]) => tile(el('img', { src: `assets/tex/${t}.png`, className: 'px', alt: '' }), n, () => S.fur === k, () => skin(k))),
         ...g.man.items.filter((i) => i.slot === 'fur').map((i) => tile(sprite('fur', i.id), i.name, () => S.fur === i.id, () => skin(i.id)))),
     ];
   },
@@ -801,7 +802,7 @@ $('#gifer').addEventListener('close', () => { if ($('#gifer').open) return; job+
   for (const i of g.man.items) (bySlot[i.slot] ||= []).push(i.id);
   for (const [s, ids] of Object.entries(bySlot)) ids.forEach((id, i) => { thumbIndex[s + id] = { i, rows: Math.ceil(ids.length / 14) }; });
   for (const [s, id] of Object.entries(S.worn)) if (!g.byId.has(id)) delete S.worn[s];
-  if (S.fur && !(GILLA ? gilla.SKINS.map((k) => k[0]) : ['lava', 'ice', 'rock']).includes(S.fur) && !g.byId.has(S.fur)) S.fur = null;
+  if (S.fur && !(GILLA ? [...gilla.SKINS, ...gilla.TAGGERS].map((k) => k[0]) : ['lava', 'ice', 'rock']).includes(S.fur) && !g.byId.has(S.fur)) S.fur = null;
   live = target(); vel = new Array(live.length).fill(0);
   $('#undo').disabled = true; muteLabel(); show('colour');
   await apply(); draw(); startAnim(); bump(1.4); $('#load').classList.add('gone');
