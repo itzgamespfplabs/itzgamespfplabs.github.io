@@ -84,14 +84,14 @@ export class Bandit {
   }
   get hot(){return !!this.tagged}
   set hot(value){
-    if(this.hot===!!value)return;
-    this.tagged=!!value;
+    if(this.tagged===value)return;
+    this.tagged=value;
     if(this.rig.mesh)this.applySkin(this.rig);
   }
   async applySkin(g){
     const version=this.version=(this.version||0)+1;
     if(!this.gl){
-      const kind=this.hot?'lava':this.skin;
+      const kind=this.tagged||this.skin;
       await g.setFur(kind);
       if(kind==='lava'){
         const texture=await gameLava();
@@ -105,12 +105,15 @@ export class Bandit {
     await g.setFur(this.skin);
     if(version!==this.version)return;
     if(this.hot){
-      const texture=await gameLava(3.4);
+      const texture=this.tagged==='rock'
+        ?await loadTex(new URL('../../assets/tex/dirtstones.png',import.meta.url).href)
+        :await gameLava(3.4);
       if(version!==this.version)return;
       g.bodyMat.map=texture;g.u.uFur.value=0;
     }
-    g.bodyMat.emissiveMap=this.hot?g.bodyMat.map:null;
-    g.bodyMat.emissive.setHex(this.hot?0xffffff:0);
+    const glow=this.tagged==='lava';
+    g.bodyMat.emissiveMap=glow?g.bodyMat.map:null;
+    g.bodyMat.emissive.setHex(glow?0xffffff:0);
     g.bodyMat.emissiveIntensity=.7;g.bodyMat.needsUpdate=true;
   }
   react(ev){

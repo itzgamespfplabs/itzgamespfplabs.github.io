@@ -130,7 +130,7 @@ function roster(m) {
       if(p.id===mine){me.shown=p.name;note('The owner changed your name to '+p.name)}
     }
     if(o.color!==undefined&&o.color!==p.look.c){o.bandit.dress({...o.bandit.look,c:p.look.c});retag(o,p.name,p.look.c)}
-    Object.assign(o, { name: p.name, owner: p.owner === true, color: p.look.c, bot: !!p.bot, hot: p.hot, tags: p.tags, best: p.best, free: p.free, safe: t + p.safe, lock: t + p.lock }); o.bandit.hot = p.hot; if (p.id === mine) freeze = t + p.lock;
+    Object.assign(o, { name: p.name, owner: p.owner === true, color: p.look.c, bot: !!p.bot, hot: p.hot, tags: p.tags, best: p.best, free: p.free, safe: t + p.safe, lock: t + p.lock }); o.bandit.hot = p.hot ? (mode==='tag'?'rock':'lava') : false; if (p.id === mine) freeze = t + p.lock;
   }
   for (const [id, o] of people) if (!ids.has(id)) { crown(o, false); if (id !== mine) o.bandit.free(); people.delete(id); }
   $('#roster-text').textContent='Room '+code+'. '+m.players.map(p=>p.name+(p.hot?' (tagged)':'')).join(', ')+'.';
@@ -140,7 +140,7 @@ const clock = (ms) => { const s = Math.max(0, Math.floor(ms / 1000)); return Mat
 function board() {
   const now = link ? link.now() : 0, list = [...people.values()].map((p) => ({ ...p, time: p.hot ? p.best : Math.max(p.best, now - p.free) })).sort((a,b)=>a.id-b.id);
   const hot = list.filter((p) => p.hot), mineP = people.get(mine), t = mode === 'free' ? 'Free roam' : mode === 'tag' ? 'Tag' : 'Infection'; $('#mode').textContent = t;
-  $('#goal').textContent = mode === 'free' ? 'Waiting for playersâ€¦' : phase === 'over' ? 'Everyone is lava! New round soon.' : mineP?.hot ? 'You are lava! Tag someone.' : mode === 'tag' ? `${hot[0]?.name || 'Someone'} is it. Run!` : `${hot.length} lava, ${list.length - hot.length} left. Run!`; $('#goal').classList.toggle('hot', !!mineP?.hot && phase === 'play');
+  $('#goal').textContent = mode === 'free' ? 'Waiting for playersâ€¦' : phase === 'over' ? 'Everyone is lava! New round soon.' : mineP?.hot ? (mode==='tag'?'You’re it! Tag someone.':'You are lava! Tag someone.') : mode === 'tag' ? `${hot[0]?.name || 'Someone'} is it. Run!` : `${hot.length} lava, ${list.length - hot.length} left. Run!`; $('#goal').classList.toggle('hot', !!mineP?.hot && phase === 'play');
   sign?.show(code,mode,roomEasy,list.map(p=>({name:p.name,color:p.color,tags:p.tags,hot:p.hot,bot:p.bot,best:mode==='free'?'':clock(p.time)})));
 }
 let bannerT; const banner = (t, k = '') => { const b = $('#banner'); b.textContent = t; b.className = 'show ' + k; clearTimeout(bannerT); bannerT = setTimeout(() => (b.className = ''), 1900); };
@@ -287,7 +287,7 @@ function on(m) {
   }
   if(m.t==='chatno'){clearTimeout(answerT);return line(REFUSED[m.why]||REFUSED.blocked)}
   if (m.t === 'you') { mine = m.id; me.shown = m.name; code = m.code; } else if (m.t === 'room') roster(m);
-  else if (m.t === 'round') { mode = m.mode; if (state === 'play') setTimeout(() => { const p = people.get(mine); if (mode === 'free') return banner('Free roam'); banner(p?.hot ? 'You start lava!' : mode === 'tag' ? 'Tag! Run!' : 'Infection! Run!', p?.hot ? 'hot' : ''); }, 30); }
+  else if (m.t === 'round') { mode = m.mode; if (state === 'play') setTimeout(() => { const p = people.get(mine); if (mode === 'free') return banner('Free roam'); banner(p?.hot ? (mode==='tag'?'You’re it!':'You start lava!') : mode === 'tag' ? 'Tag! Run!' : 'Infection! Run!', p?.hot ? 'hot' : ''); }, 30); }
   else if (m.t === 'over') { banner(`Everyone tagged in ${clock(m.ms)}`);sample('everyone'); }
   else if (m.t === 'tag') { const a = people.get(m.by), b = people.get(m.id); if (!a || !b) return; a.bandit.strike(b.bandit); feed(`${a.name} tagged ${b.name}`); sample('tagged',m.id===mine?1:.7,m.id===mine?null:b.bandit.root.position); if (m.id === mine) { banner('Tagged! You are faster now', 'hot'); shake = 1;  } else if (m.by === mine) { banner(mode === 'tag' ? 'Got them! Now run' : 'Got them!'); } }
   else if (m.t === 'snap') for (const [id, ...s] of m.s) { if (id === mine) continue; const o = people.get(id); if (!o) continue; o.buf.push({ at: m.n, s }); if (o.buf.length > 20) o.buf.shift(); }
@@ -467,7 +467,33 @@ function footsteps(player,state,point,now,landed=false){
     impact(player,surface||'snow',point?gain*.72:gain,point,now);
   }
 }
+const fpsToggle=$('#showFps'),fpsCounter=$('#fpsCounter');
+fpsToggle.checked=read('pfp-fps',false)===true;
+fpsCounter.hidden=!fpsToggle.checked;
+let fpsStart=null,fpsFrames=0;
+function resetFps(){
+  fpsStart=null;
+  fpsFrames=0;
+  fpsCounter.textContent='– FPS';
+}
+fpsToggle.onchange=()=>{
+  fpsCounter.hidden=!fpsToggle.checked;
+  resetFps();
+  try{localStorage.setItem('pfp-fps',JSON.stringify(fpsToggle.checked))}catch{}
+};
+document.addEventListener('visibilitychange',resetFps);
+function sampleFps(now){
+  if(fpsStart===null){fpsStart=now;return}
+  fpsFrames++;
+  const elapsed=now-fpsStart;
+  if(elapsed<500)return;
+  fpsCounter.textContent=Math.round(1000*fpsFrames/elapsed)+' FPS';
+  fpsFrames=0;
+  fpsStart=now;
+}
 function frame(now) {
+  if(fpsToggle.checked && state==='play')sampleFps(now);
+  else if(fpsStart!==null)resetFps();
   requestAnimationFrame(frame); const raw = (now - last) / 1000, dt = Math.min(0.05, Math.max(0.001, raw)); last = now; if (raw < 0.2) { avg += (raw - avg) * 0.03; if (++frames > 200 && avg > 1 / 38 && ratio > presets[quality.value][2]) { scale *= Math.max(presets[quality.value][2]/ratio,.85); frames = 60; size(); } }
   link?.step(); let s = idle, tt = now / 1000;
   if (state === 'play' && body) {

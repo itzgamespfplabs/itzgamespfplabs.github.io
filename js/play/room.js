@@ -45,7 +45,7 @@ export class Room {
     this.roster(); return '';
   }
   leave(id) { if (this.players.delete(id)) this.settle(); }
-  modeFor() { return this.size < 2 ? 'free' : this.size < 3 ? 'tag' : 'infection'; }
+  modeFor() { return this.size < 2 ? 'free' : this.size < 4 ? 'tag' : 'infection'; }
   settle() { const m = this.modeFor(); if (m !== this.mode) { this.mode = m; this.round(); } else if (m !== 'free' && this.phase === 'play' && ![...this.players.values()].some((p) => p.hot)) this.round(); else { this.check(); this.roster(); } }
   heat(p, wait) { const t = this.now(); if (!p.hot) p.best = Math.max(p.best, t - p.free); p.hot = true; p.lock = t + wait; }
   round() {
