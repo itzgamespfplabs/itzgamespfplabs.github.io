@@ -9,7 +9,7 @@ import { Board } from './board.js';
 import { MODES, EMOTES, CAMP, pack, readJuke, readEmote, readFeint, DUO } from './motion.js';
 import { isBad, tidy, guest, cleanChat } from './names.js';
 import { online, quick, newCode, HOST } from './net.js';
-import { wake, hush, quiet, prepare, sample, ambience, listen } from './sound.js';
+import { wake, hush, quiet, setVolumes, prepare, sample, ambience, listen } from './sound.js';
 
 const $ = (s) => document.querySelector(s), el = (t, p = {}, ...k) => { const e = Object.assign(document.createElement(t), p); e.append(...k); return e; }, dampK = (k, dt) => 1 - Math.exp(-k * dt), read = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
 const touchy = matchMedia('(pointer:coarse)').matches, root = document.documentElement, from = new URLSearchParams(location.search).get('from');
@@ -24,6 +24,17 @@ function preference(control,key,fallback){
 }
 preference(quality,'pfp-quality',lightDevice?'low':'high');
 preference(localTime,'pfp-local-time','room');
+const prefs={};
+for(const id of ['sensitivity','invertY','baseFov','boostFov','shakeFx','speedLines','adaptive','fxVolume','forestVolume']){
+  const control=$('#'+id);
+  const defaults={sensitivity:'100',baseFov:'66',fxVolume:'100',forestVolume:'100'};
+  preference(control,'pfp-'+id,defaults[id]||control.value);
+  const update=()=>{prefs[id]=control.value};
+  update();control.addEventListener('change',update);
+}
+const volumes=()=>setVolumes(+prefs.fxVolume,+prefs.forestVolume);
+$('#fxVolume').onchange=$('#forestVolume').onchange=volumes;
+volumes();
 const canvas=$('#game'),gl=new THREE.WebGLRenderer({canvas,antialias:!lightDevice,powerPreference:'high-performance'});
 let ratio,scale=1;
 const world = await makeScene(touchy), scene = world.scene, cam = new THREE.PerspectiveCamera(68, 1, 0.1, 400);
@@ -39,6 +50,7 @@ function applyGraphics(){
   size();
 }
 quality.onchange=applyGraphics;
+$('#adaptive').onchange=applyGraphics;
 applyGraphics();
 
 const codeInt = (c) => { const [r, g, b] = [...String(c)].map((d) => Math.round((+d / 9) * 255)); return (r << 16) | (g << 8) | b; };
@@ -62,7 +74,7 @@ function selectPane(id){
     const active=tab.dataset.pane===id;
     tab.setAttribute('aria-pressed',String(active));$('#'+tab.dataset.pane).hidden=!active;
   }
-  $('#identity').hidden=id==='wardrobe';$('#msg').textContent='';
+  $('.card').scrollTop=0;$('#identity').hidden=id==='wardrobe'||id==='settings';$('#msg').textContent='';
 }
 for(const tab of tabs)tab.onclick=()=>selectPane(tab.dataset.pane);
 function menu(){
@@ -84,9 +96,36 @@ function setSky(value){
 $('#timeChoice').onchange=e=>{
   if(mine===host&&host)link?.send({t:'sky',sky:e.target.value});
 };
-$('#timeOpen').onclick=()=>{
+const settings=$('#settings');
+function pauseTab(open){
+  $('#settingsTab').setAttribute('aria-pressed',String(open));
+  $('#gameTab').setAttribute('aria-pressed',String(!open));
+  $('#pauseGame').hidden=open;
+  $('#settingsSlot').hidden=!open;
+  if(open){
+    $('#settingsSlot').append(settings);
+    settings.hidden=false;
+    $('#intro').open=false;
+  }else if(settings.parentElement!==$('#settingsHome')){
+    $('#settingsHome').append(settings);
+    settings.hidden=$('[data-pane="settings"]').getAttribute('aria-pressed')!=='true';
+  }
+  $('#pause>div').scrollTop=0;
+}
+$('#settingsTab').onclick=()=>pauseTab(true);
+$('#gameTab').onclick=()=>pauseTab(false);
+for(const button of document.querySelectorAll('[data-group]')){
+  button.onclick=()=>{
+    for(const tab of document.querySelectorAll('[data-group]')){
+      tab.setAttribute('aria-pressed',String(tab===button));
+      $('#'+tab.dataset.group).hidden=tab!==button;
+    }
+  };
+}
+$('#settingsOpen').onclick=()=>{
   clearInput();
   $('#pause').hidden=false;
+  pauseTab(true);
   document.exitPointerLock?.();
 };
 function useSnow(){
@@ -118,7 +157,7 @@ function crown(o,on){
 }
 function roster(m) {
   host=m.host||0;
-  $('#timeOpen').hidden=$('#timePanel').hidden=!host||host!==mine;
+  $('#timePanel').hidden=!host||host!==mine;
   setSky(m.sky);
   roomEasy=m.easy===true;mode = m.mode; phase = m.phase; code = m.code; start = m.start; const t = performance.now(), ids = new Set();
   for (const p of m.players) {
@@ -308,10 +347,13 @@ const jukeKeys={KeyZ:'slide',KeyQ:'left',KeyE:'right',KeyG:'fake',KeyX:'back',Ke
 const VIEWS=[['near','Close camera'],['far','Far camera'],['eyes','First person'],['front','Front camera']];
 let eyes=0,emote=null,hintT=0,hint='';
 if(!VIEWS.some(v=>v[0]===me.view))me.view='near';
+for(const [id,title] of VIEWS)$('#cameraView').add(new Option(title,id));
+$('#cameraView').value=me.view;
+$('#cameraView').onchange=e=>{me.view=e.target.value;keep()};
 const note=t=>{hint=t;hintT=performance.now()+1300};
 function nextView(){
   me.view=VIEWS[(VIEWS.findIndex(v=>v[0]===me.view)+1)%VIEWS.length][0];
-  keep();note(VIEWS.find(v=>v[0]===me.view)[1]);
+  $('#cameraView').value=me.view;keep();note(VIEWS.find(v=>v[0]===me.view)[1]);
 }
 const wheel={open:false,at:-1,x:0,y:0,since:0};
 const slices=EMOTES.map(([id,name],i)=>{
@@ -379,11 +421,11 @@ addEventListener('blur',clearInput);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)clearInput()});
 let held=false;
 function lockMouse(){
-  if(state==='play'){$('#pause').hidden=true;$('#intro').open=false;}
+  if(state==='play'){pauseTab(false);$('#pause').hidden=true;$('#intro').open=false;}
   if(touchy||state!=='play'||document.pointerLockElement===canvas)return;
   try{canvas.requestPointerLock?.()?.catch?.(()=>{})}catch{}
 }
-const turn = (dx, dy, k) => { yaw -= dx * k; pitch = Math.max(-1.15, Math.min(1.25, pitch + dy * k)); };
+const turn = (dx, dy, k) => { k*=prefs.sensitivity/100;if(prefs.invertY==='on')dy=-dy;yaw -= dx * k; pitch = Math.max(-1.15, Math.min(1.25, pitch + dy * k)); };
 let drag = null; canvas.addEventListener('pointerdown', (e) => { wake(); if (state !== 'play') return; if(wheel.open&&(document.pointerLockElement||e.pointerType!=='mouse')){perform(wheel.at);return} if (e.pointerType === 'mouse') lockMouse(); if (!drag) { drag = { id: e.pointerId, x: e.clientX, y: e.clientY }; try{canvas.setPointerCapture(e.pointerId)}catch{} } });
 canvas.addEventListener('pointermove', (e) => { if (state !== 'play') return; if (document.pointerLockElement) return; if (drag?.id === e.pointerId) { turn(e.clientX - drag.x, e.clientY - drag.y, 0.006); drag.x = e.clientX; drag.y = e.clientY; } });
 for (const k of ['pointerup', 'pointercancel']) canvas.addEventListener(k, (e) => { if (drag?.id === e.pointerId) drag = null; });
@@ -395,7 +437,7 @@ document.addEventListener('pointerlockchange',()=>{
   drag=null;
   const lost=held&&state==='play'&&!document.pointerLockElement&&!touchy;
   held=document.pointerLockElement===canvas;
-  if(lost){clearInput();$('#intro').open=false;}
+  if(lost){if($('#pause').hidden)pauseTab(false);clearInput();$('#intro').open=false;}
   $('#pause').hidden=!lost||typing||bossOpen||performance.now()-typedAt<400;
   if(lost)closeChat();
 });
@@ -405,7 +447,8 @@ function input() {
   return { x: -Math.sin(yaw) * f + Math.cos(yaw) * r, z: -Math.cos(yaw) * f - Math.sin(yaw) * r, run:k('ShiftLeft','ShiftRight')||Math.hypot(stick.x,stick.y)>.86,jump: k('Space') || jumpTouch };
 }
 
-const mutes = () => { $('#mute').textContent = quiet ? 'Sound off' : 'Sound on'; }; mutes(); $('#mute').onclick = () => { wake(); hush(); mutes(); };
+const mutes=()=>{$('#mute').value=quiet?'off':'on'};
+$('#mute').onchange=()=>{wake();hush();mutes()};mutes();
 async function enter(kind) {
   if (state !== 'menu' || !nameOK()) return; prepare(); state = 'joining'; roomEasy=false;const hi = { name: me.name, dev: deviceId(), key: localStorage.getItem('bb-owner') || undefined, look: look(),create:kind==='make',easy:kind==='make'&&easier.checked }; root.classList.add('busy');
   try {
@@ -413,7 +456,7 @@ async function enter(kind) {
   } catch (e) { state = 'menu'; root.classList.remove('busy'); return say(e.message === 'banned' ? banText(e.until) : e.message === 'full' ? 'That room is full.' : 'Could not reach the game server. Please retry.', true); }
   root.classList.remove('busy'); say(''); taps.length=0;acc=0;body = new Body(spawn(mine-1)); yaw = Math.atan2(body.p.x, body.p.z); pitch = 0.2; state = 'play';ambience(true); document.body.prepend(canvas);root.dataset.on = 'play';size(); document.activeElement?.blur(); lockMouse(); board();
 }
-function quit(why = '') { if (state !== 'play') return; closeChat();host=0;setSky('auto');model.snow=null;tickSnow(Infinity);bossOpen=false;$('#boss').hidden=$('#bossopen').hidden=true;$('#crowd').replaceChildren();clearTimeout(answerT);muted.clear();$('#chatlog').replaceChildren(); state = 'menu'; ambience(false);link?.close(); link = null; body = null; for (const [id, o] of people) { crown(o, false); if (id !== mine) o.bandit.free(); } people.clear(); sign?.show('','free',false,[]); $('#roster-text').textContent=''; model.hot = false; clearInput(); document.exitPointerLock?.(); $('#pause').hidden = true; $('#feed').replaceChildren(); $('#preview').append(canvas);root.dataset.on = 'menu';size();easier.checked=false;model.dress(look());say(why, !!why); menu(); }
+function quit(why = '') { if (state !== 'play') return; closeChat();host=0;pauseTab(false);$('#timePanel').hidden=true;setSky('auto');model.snow=null;tickSnow(Infinity);bossOpen=false;$('#boss').hidden=$('#bossopen').hidden=true;$('#crowd').replaceChildren();clearTimeout(answerT);muted.clear();$('#chatlog').replaceChildren(); state = 'menu'; ambience(false);link?.close(); link = null; body = null; for (const [id, o] of people) { crown(o, false); if (id !== mine) o.bandit.free(); } people.clear(); sign?.show('','free',false,[]); $('#roster-text').textContent=''; model.hot = false; clearInput(); document.exitPointerLock?.(); $('#pause').hidden = true; $('#feed').replaceChildren(); $('#preview').append(canvas);root.dataset.on = 'menu';size();easier.checked=false;model.dress(look());say(why, !!why); menu(); }
 $('#quick').onclick = () => enter('quick'); $('#make').onclick = () => enter('make'); $('#join').onclick = () => enter('join'); $('#code').onkeydown = (e) => { if (e.key === 'Enter') enter('join'); }; nameBox.onkeydown = (e) => { if (e.key === 'Enter') enter($('#private').hidden?'quick':'make'); }; $('#leave').onclick = $('#leave2').onclick = () => quit(); $('#back').onclick = lockMouse;
 if (!HOST) { for (const s of ['#quick', '#make', '#join', '#code']) $(s).disabled = true; $('#soon').hidden = false; }
 if (from) $('#home').href = './?game=' + (from === 'gilla' ? 'gilla' : 'gtag');
@@ -455,7 +498,7 @@ streaks.geometry.setAttribute('position',new THREE.BufferAttribute(new Float32Ar
 streaks.frustumCulled=false;streaks.visible=false;scene.add(streaks);
 const ahead=new THREE.Vector3();
 function wind(dt,pace){
-  const facing=pace>.1?-(Math.sin(yaw)*body.v.x+Math.cos(yaw)*body.v.z)/pace*(me.view==='front'?-1:1):0,show=calm.matches?0:Math.max(0,rush-.4)/.6*Math.max(0,facing);
+  const facing=pace>.1?-(Math.sin(yaw)*body.v.x+Math.cos(yaw)*body.v.z)/pace*(me.view==='front'?-1:1):0,show=calm.matches||prefs.speedLines==='off'?0:Math.max(0,rush-.4)/.6*Math.max(0,facing);
   streaks.visible=show>.02;
   if(!streaks.visible)return;
   streaks.material.opacity=.6*show;
@@ -532,7 +575,7 @@ function slideEffects(actor,s,now,point){
 function frame(now) {
   if(!fpsCounter.hidden && state==='play')sampleFps(now);
   else if(fpsStart!==null)resetFps();
-  requestAnimationFrame(frame); const raw = (now - last) / 1000, dt = Math.min(0.05, Math.max(0.001, raw)); last = now; if (raw < 0.2) { avg += (raw - avg) * 0.03; if (++frames > 200 && avg > 1 / 38 && ratio > presets[quality.value][2]) { scale *= Math.max(presets[quality.value][2]/ratio,.85); frames = 60; size(); } }
+  requestAnimationFrame(frame); const raw = (now - last) / 1000, dt = Math.min(0.05, Math.max(0.001, raw)); last = now; if (raw < 0.2) { avg += (raw - avg) * 0.03; if (prefs.adaptive==='on' && ++frames > 200 && avg > 1 / 38 && ratio > presets[quality.value][2]) { scale *= Math.max(presets[quality.value][2]/ratio,.85); frames = 60; size(); } }
   link?.step(); let s = idle, tt = now / 1000;
   if (state === 'play' && body) {
     const self = people.get(mine), hot = !!self?.hot, frozen = !$('#pause').hidden || performance.now() < freeze || phase === 'over'; const inp = frozen ? { x: 0, z: 0, jump: false } : input(); acc = Math.min(0.1, acc + dt); while (acc > 1 / 120) { const startMs=now-acc*1000;
@@ -608,7 +651,7 @@ function frame(now) {
     rideCamera+=(lift-rideCamera)*dampK(lift>rideCamera?15:5,dt);
     const follow=rideCamera*rideCamera*(3-2*rideCamera);
     const cameraPitch=pitch+Math.max(0,.91-pitch)*follow;
-    const cp = Math.cos(cameraPitch), dx = Math.sin(yaw) * cp*front, dy = Math.sin(cameraPitch), dz = Math.cos(yaw) * cp*front, r = reach(aim.x, aim.y, aim.z, dx, dy, dz, view*far*(1-.36*follow)); dist += (r - dist) * dampK(r < dist ? 24 : 5, dt); shake = Math.max(0, shake - dt * 2.4); const q = shake * shake * 0.16;
+    const cp = Math.cos(cameraPitch), dx = Math.sin(yaw) * cp*front, dy = Math.sin(cameraPitch), dz = Math.cos(yaw) * cp*front, r = reach(aim.x, aim.y, aim.z, dx, dy, dz, view*far*(1-.36*follow)); dist += (r - dist) * dampK(r < dist ? 24 : 5, dt); shake = Math.max(0, shake - dt * 2.4); const q = prefs.shakeFx==='on'?shake*shake*.16:0;
     cam.position.set(aim.x + dx * dist + (Math.random() - 0.5) * q, Math.max(ground(aim.x + dx * dist, aim.z + dz * dist) + 0.2, aim.y + dy * dist) + (Math.random() - 0.5) * q, aim.z + dz * dist); cam.lookAt(aim.x, aim.y, aim.z);
     if(eyes>0){
       const e=eyes*eyes*(3-2*eyes),fx=-Math.sin(yaw),fz=-Math.cos(yaw);
@@ -624,7 +667,7 @@ function frame(now) {
     const chute=riding?Math.min(1,body.slide.t/.55,(1.56-body.slide.t)/.26):0;
     const targetRush=Math.max(fast,chute);
     rush+=(targetRush-rush)*dampK(targetRush>rush?7:3.5,dt);
-    const want=66+Math.min(4,pace*.8)+(calm.matches?4:20)*rush+(calm.matches?0:3)*chute;
+    const want=+prefs.baseFov+(prefs.boostFov==='on'?Math.min(4,pace*.8)+(calm.matches?4:20)*rush+(calm.matches?0:3)*chute:0);
     fov+=(want-fov)*dampK(8,dt);
     wind(dt,pace);
   } else { const a = 0.35 + Math.sin(tt * 0.25) * 0.25, w = innerWidth > 860; model.root.visible = true; const side = 0; cam.position.set(stand.x + Math.sin(a) * 2.28, idle.p.y + 0.55, stand.z + Math.cos(a) * 2.28); aim.set(stand.x + Math.cos(a) * -side, idle.p.y + 0.24, stand.z - Math.sin(a) * -side); cam.lookAt(aim); rush=rideCamera=0;streaks.visible=false; fov += (52 - fov) * dampK(5, dt); idle.yaw = a; }

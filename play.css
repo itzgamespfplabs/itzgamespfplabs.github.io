@@ -103,14 +103,21 @@ input,select{background:var(--night2);border:0;border-radius:6px;padding:10px 12
 #snowAim.target{width:17px;height:17px;border-color:#bcff60;background:#bcff6033}
 
 #pause>div{max-height:calc(100dvh - 24px);overflow:auto;max-width:96vw}
-#graphics{border:1px solid #ffffff38;border-radius:8px;padding:10px 14px;min-width:0}
-#graphics legend{padding:0 8px}
-#graphics label,#pause #timePanel:not([hidden]){display:flex;align-items:center;justify-content:space-between;gap:12px}
-#graphics,#pause #timePanel{box-sizing:border-box;width:100%;margin:0}
-#pause #timePanel{padding:0 15px}
-#graphics label,#pause #timePanel:not([hidden]){display:grid;grid-template-columns:1fr minmax(0,148px);gap:12px;text-align:left}
-#graphics select,#pause #timeChoice{width:100%;min-width:0;height:36px;margin:0;padding:0 10px;text-align:left;box-sizing:border-box}
-#graphics{padding-bottom:14px}
-#graphics label+label{margin-top:12px}
-@media(max-width:390px){#pause>div{padding-inline:12px}#graphics label,#pause #timePanel:not([hidden]){grid-template-columns:1fr 48%;gap:6px;font-size:14px}#graphics select,#pause #timeChoice{font-size:14px;padding-inline:5px}}
-@media(max-height:650px){#pause>div{padding:14px;gap:8px}}
+
+#pause>div{width:min(470px,96vw);padding:16px 20px 24px;touch-action:pan-y}
+#pause .tabs{margin:0;padding:0;border-bottom:3px solid #396146}
+#pause .tabs button{transform:none;font-size:18px;background:transparent}
+#pause .tabs [aria-pressed=true]{background:#396146}
+#pause:has(#settingsTab[aria-pressed=true]) :is(#intro,#leave2){display:none}
+#settings{font-size:16px;text-align:left}
+#settingGroups{display:grid;grid-template-columns:repeat(3,1fr);background:#102919;padding:4px;border-radius:8px;gap:4px;margin-bottom:12px}
+#settingGroups button{font-size:16px;border:0;border-radius:5px;padding:10px 0;cursor:pointer;background:transparent;color:var(--dim)}
+#settingGroups button:hover{color:white;background:#325c3e}
+#settingGroups button[aria-pressed=true]{background:var(--coral);color:var(--text);box-shadow:inset 0 -3px var(--corallo)}
+#settings fieldset{margin:0;padding:0;border:0;min-width:0}
+#settings label{display:grid;grid-template-columns:1fr 46%;align-items:center;gap:8px;min-height:54px;padding:6px 0 10px;border-bottom:1px solid #ffffff20}
+#settings select.key{width:100%;min-width:0;margin:0;height:35px;min-height:35px;box-sizing:border-box;padding:0 8px;line-height:1;font-size:16px;color-scheme:light}
+#settings select option{background:var(--cream);color:var(--text)}
+#settings .savedHint{text-align:center;color:var(--dim);font-size:14px;margin:15px 0 0}
+#settings #timePanel{color:var(--coral)}
+@media(max-width:500px),(max-height:650px){#pause>div{padding:10px 14px 18px;gap:10px}#settings label{min-height:46px;font-size:14px}#settings select.key,#settingGroups button{font-size:14px}}

@@ -19,7 +19,7 @@
       <div class="caption"><span id="current"></span><a class="key small" id="editor" href="./?game=gtag">Open editor</a></div>
     </div>
     <div class="panel">
-      <nav class="tabs"><button data-pane="online" aria-pressed="true">Online</button><button data-pane="private">Private room</button><button data-pane="wardrobe">Characters</button></nav>
+      <nav class="tabs"><button data-pane="online" aria-pressed="true">Online</button><button data-pane="private">Private room</button><button data-pane="wardrobe">Characters</button><button data-pane="settings">Settings</button></nav>
       <div class="card">
         <div id="identity"><label class="lab" for="name">Your name</label>
         <input id="name" maxlength="12" autocomplete="off" spellcheck="false" placeholder="Type a name"></div>
@@ -40,6 +40,34 @@
           <h2>My characters</h2><div id="mychars"></div>
           <a class="key small" href="./?game=gtag">Gorilla editor</a> <a class="key small" href="./?game=gilla">GILLA editor</a>
         </div>
+        <div id="settingsHome"><div id="settings" hidden>
+<nav id="settingGroups" aria-label="Settings categories">
+<button data-group="graphics" aria-pressed="true">Graphics</button>
+<button data-group="cameraPrefs" aria-pressed="false">Camera</button>
+<button data-group="audioPrefs" aria-pressed="false">Sound</button>
+</nav>
+<fieldset id="graphics">
+<label>Quality <select class="key small" id="quality"><option value="low">Performance</option><option value="medium">Balanced</option><option value="high">High</option></select></label>
+<label>My time of day <select class="key small" id="localTime"><option value="room">Follow room</option></select></label>
+<label>FPS counter <select id="showFps" class="key small"><option value="off">Off</option><option value="on">On</option></select></label>
+<label id="timePanel" hidden>Room time <select id="timeChoice" class="key small"><option value="auto">Auto cycle</option><option value="sunrise">Sunrise</option><option value="day">Day</option><option value="sunset">Sunset</option><option value="night">Night</option></select></label><label>Speed lines<select class="key small" id="speedLines"><option value="on">On</option><option value="off">Off</option></select></label>
+<label>Adaptive resolution<select class="key small" id="adaptive"><option value="on">On</option><option value="off">Off</option></select></label>
+</fieldset>
+<fieldset id="cameraPrefs" hidden>
+<label>Camera view<select class="key small" id="cameraView"></select></label>
+<label>Sensitivity<select class="key small" id="sensitivity"><option value="25">25%</option><option value="50">50%</option><option value="75">75%</option><option value="90">90%</option><option value="100">100%</option><option value="110">110%</option><option value="125">125%</option><option value="150">150%</option><option value="175">175%</option><option value="200">200%</option></select></label>
+<label>Invert vertical look<select class="key small" id="invertY"><option value="off">Off</option><option value="on">On</option></select></label>
+<label>Field of view<select class="key small" id="baseFov"><option value="55">55</option><option value="60">60</option><option value="66">66</option><option value="70">70</option><option value="75">75</option><option value="80">80</option><option value="85">85</option><option value="90">90</option></select></label>
+<label>Speed FOV boost<select class="key small" id="boostFov"><option value="on">On</option><option value="off">Off</option></select></label>
+<label>Camera shake<select class="key small" id="shakeFx"><option value="on">On</option><option value="off">Off</option></select></label>
+</fieldset>
+<fieldset id="audioPrefs" hidden>
+<label>Game sound<select class="key small" id="mute"><option value="on">On</option><option value="off">Off</option></select></label>
+<label>Sound effects<select class="key small" id="fxVolume"><option value="0">0%</option><option value="10">10%</option><option value="20">20%</option><option value="30">30%</option><option value="40">40%</option><option value="50">50%</option><option value="60">60%</option><option value="70">70%</option><option value="80">80%</option><option value="90">90%</option><option value="100">100%</option></select></label>
+<label>Forest ambience<select class="key small" id="forestVolume"><option value="0">0%</option><option value="10">10%</option><option value="20">20%</option><option value="30">30%</option><option value="40">40%</option><option value="50">50%</option><option value="60">60%</option><option value="70">70%</option><option value="80">80%</option><option value="90">90%</option><option value="100">100%</option></select></label>
+</fieldset>
+<p class="savedHint">Saved on this device</p>
+</div></div>
         <p id="soon" class="none" hidden>Online play is unavailable.</p>
       </div>
     </div>
@@ -55,15 +83,15 @@
   <div id="wheel" role="menu" aria-label="Emotes" hidden><b>Emotes</b></div>
   <div id="chat"><div id="chatlog" role="log" aria-live="polite" aria-label="Chat"></div><input id="say" maxlength="80" autocomplete="off" spellcheck="false" placeholder="Say something" aria-label="Chat message"></div>
   <div id="boss" role="dialog" aria-label="Owner menu" hidden><header><b>Owner menu</b><button class="key small" id="bossclose">Close</button></header><label class="flyer"><input type="checkbox" id="soar"> Fly</label><div id="crowd"></div></div>
-  <i id="snowAim" hidden aria-hidden="true"></i><button id="snowball" class="key small" type="button">Snowball</button><div class="corner"><button id="timeOpen" class="key small" hidden>Time</button><button class="key small" id="bossopen" hidden>Owner menu</button><button class="key small" id="mute">Sound on</button><button class="key small" id="leave">Leave</button></div>
+  <i id="snowAim" hidden aria-hidden="true"></i><button id="snowball" class="key small" type="button">Snowball</button><div class="corner"><button class="key small" id="bossopen" hidden>Owner menu</button><button class="key small" id="settingsOpen">Settings</button><button class="key small" id="leave">Leave</button></div>
   <div id="stick"><i></i></div><button id="jump">Jump / Tap</button><button id="juke">Juke</button><button id="emote">Emote</button><button id="camera">View</button><button id="talk">Chat</button>
 </div>
 <div id="frost"></div>
-<div id="pause" hidden><div><h2>Paused</h2><p>The game keeps going around you.</p><fieldset id="graphics"><legend>Graphics</legend>
-<label>Quality <select class="key small" id="quality"><option value="low">Performance</option><option value="medium">Balanced</option><option value="high">High</option></select></label>
-<label>My time of day <select class="key small" id="localTime"><option value="room">Follow room</option></select></label>
-<label>FPS counter <select id="showFps" class="key small"><option value="off">Off</option><option value="on">On</option></select></label>
-</fieldset><label id="timePanel" hidden>Room time <select id="timeChoice" class="key small"><option value="auto">Auto cycle</option><option value="sunrise">Sunrise</option><option value="day">Day</option><option value="sunset">Sunset</option><option value="night">Night</option></select></label><button class="key go" id="back">Keep playing</button><details id="intro"><summary class="key">Introduction</summary><div class="intro-guide"><p><b>WASD</b> move <b>Shift</b> run <b>Mouse</b> look <b>Space</b> jump</p><p>Keep a wall at your side and tap <b>Space</b> to push up with that hand. Tap again as each ring closes, or just hold <b>Space</b> to keep climbing. Good timing climbs faster.</p><p>You climb with one hand. Hold <b>Shift</b> too and you Lucio: both hands take turns and you run along the wall the way you look. Look up to go higher, look down to go faster. Steer away to bounce. In corners and double walls, each tap jumps to the other wall.</p><p>Branches: jump up to one with <b>Space</b>, then hold <b>W</b> and <b>Shift</b>. You push off each branch to the next one on your way. Turn the camera to pick the way. Let go to stop. A green ring shows where you will go. Red means it is out of reach.</p><p>Jukes: <b>Z</b> slide <b>Q</b> <b>E</b> sidestep <b>G</b> fake-out <b>X</b> step back <b>V</b> spin</p><p>Fake people out up high: on a branch, <b>G</b> lunges one way and leaps back, <b>Q</b> <b>E</b> <b>X</b> leap left, right or back. On a wall, <b>G</b> fakes a jump off and <b>X</b> fakes a fall.</p><p><b>C</b> camera <b>F</b> emotes <b>T</b> chat <b>R</b> reset <b>Esc</b> unlock mouse</p><p><b>B</b> Scoop snow underfoot, then press again to throw where you look. Walk up the slide ladder and keep moving forward to ride. Esc opens graphics and personal time settings. Private hosts can also change the room time.</p><p>Find the room roster on the green board by the snowy shelter.</p></div></details><button class="key" id="leave2">Leave</button></div></div>
+<div id="pause" hidden><div>
+<nav class="tabs" aria-label="Pause menu"><button id="gameTab" aria-pressed="true">Game</button><button id="settingsTab" aria-pressed="false">Settings</button></nav>
+<div id="pauseGame"><h2>Paused</h2><p>The game keeps going around you.</p></div>
+<div id="settingsSlot" hidden></div>
+<button class="key go" id="back">Keep playing</button><details id="intro"><summary class="key">Introduction</summary><div class="intro-guide"><p><b>WASD</b> move <b>Shift</b> run <b>Mouse</b> look <b>Space</b> jump</p><p>Keep a wall at your side and tap <b>Space</b> to push up with that hand. Tap again as each ring closes, or just hold <b>Space</b> to keep climbing. Good timing climbs faster.</p><p>You climb with one hand. Hold <b>Shift</b> too and you Lucio: both hands take turns and you run along the wall the way you look. Look up to go higher, look down to go faster. Steer away to bounce. In corners and double walls, each tap jumps to the other wall.</p><p>Branches: jump up to one with <b>Space</b>, then hold <b>W</b> and <b>Shift</b>. You push off each branch to the next one on your way. Turn the camera to pick the way. Let go to stop. A green ring shows where you will go. Red means it is out of reach.</p><p>Jukes: <b>Z</b> slide <b>Q</b> <b>E</b> sidestep <b>G</b> fake-out <b>X</b> step back <b>V</b> spin</p><p>Fake people out up high: on a branch, <b>G</b> lunges one way and leaps back, <b>Q</b> <b>E</b> <b>X</b> leap left, right or back. On a wall, <b>G</b> fakes a jump off and <b>X</b> fakes a fall.</p><p><b>C</b> camera <b>F</b> emotes <b>T</b> chat <b>R</b> reset <b>Esc</b> unlock mouse</p><p><b>B</b> Scoop snow underfoot, then press again to throw where you look. Walk up the slide ladder and keep moving forward to ride. Esc opens the Game and Settings tabs. Private hosts can also change the room time.</p><p>Find the room roster on the green board by the snowy shelter.</p></div></details><button class="key" id="leave2">Leave</button></div></div>
 <div id="load"><span>Loading the forest...</span></div>
 <script type="module">
 const f = ['play.css','js/engine.js','js/gilla.js','js/makeup.js','js/poses.js','js/anims.js','lib/GLTFLoader.js', ...['game', 'scene', 'bandit', 'body', 'world', 'room', 'motion', 'names', 'net', 'sound', 'board'].map((n) => `js/play/${n}.js`)];
