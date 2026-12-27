@@ -12,6 +12,8 @@ const glow = (() => { const c = document.createElement('canvas'); c.width = c.he
 export const halo = (color, size, opacity = 0.6) => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, color, transparent: true, opacity, depthWrite: false, blending: THREE.AdditiveBlending })); s.scale.setScalar(size); return s; };
 
 
+// Linear tint keeps the light and dark facets of the editor's stone texture.
+const rockTint=new THREE.Color(1.12,.014,.006);
 const lava=new Map();
 function gameLava(repeat=2.4){
   if(!lava.has(repeat))lava.set(repeat,loadTex(new URL('../../assets/tex/lavasmall.png',import.meta.url).href).then(source=>{
@@ -94,6 +96,8 @@ export class Bandit {
     if(!this.gl){
       const kind=this.tagged||this.skin;
       await g.setFur(kind);
+      if(version!==this.version)return;
+      if(this.tagged==='rock')g.bodyMat.color.copy(rockTint);
       if(kind==='lava'){
         const texture=await gameLava();
         if(version===this.version){
@@ -110,8 +114,23 @@ export class Bandit {
         ?await loadTex(new URL('../../assets/tex/dirtstones.png',import.meta.url).href)
         :await gameLava(3.4);
       if(version!==this.version)return;
-      g.bodyMat.map=texture;g.u.uFur.value=0;
+      if(this.tagged==='rock'){
+        // Gilla shares a material across fur, face and chest. Only replace the fur.
+        g.bodyMat.map=g.furTex;
+        g.bodyMat.color.setHex(0xffffff);
+        g.bodyMat.specular.setHex(0);
+        g.u.uRock={value:texture};
+        g.u.uRockTint={value:rockTint};
+      }else g.bodyMat.map=texture;
+      g.u.uFur.value=0;
     }
+    const rock=this.tagged==='rock';
+    if(!g.baseShader)g.baseShader=g.bodyMat.onBeforeCompile;
+    g.bodyMat.onBeforeCompile=rock?function(shader,renderer){
+      g.baseShader.call(this,shader,renderer);
+      shader.fragmentShader='uniform sampler2D uRock; uniform vec3 uRockTint;\n'+shader.fragmentShader.replace(
+        'vec4 mk=', 'diffuseColor.rgb=mix(diffuseColor.rgb,texture2D(uRock,vMapUv).rgb*uRockTint,rm);vec4 mk=');
+    }:g.baseShader;
     const glow=this.tagged==='lava';
     g.bodyMat.emissiveMap=glow?g.bodyMat.map:null;
     g.bodyMat.emissive.setHex(glow?0xffffff:0);
