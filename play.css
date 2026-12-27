@@ -36,11 +36,6 @@ input,select{background:var(--night2);border:0;border-radius:6px;padding:10px 12
 #pause select{color-scheme:light}
 #pause select option{background:#f1e7ca;color:#302617}
 #fpsCounter{position:absolute;right:14px;top:14px;padding:4px 7px;border-radius:4px;background:#102317b8;color:#fff;font:600 13px/1.2 monospace;user-select:none}
-#graphics #showFps{appearance:none;cursor:pointer;width:40px;height:22px;min-height:0;border:0;border-radius:12px;padding:3px;background:#627768}
-#showFps::before{content:"";display:block;width:16px;height:16px;border-radius:50%;background:white}
-#graphics #showFps:checked{background:#ffcb39}
-#showFps:checked::before{transform:translateX(18px);background:#17301f}
-#showFps:focus-visible{outline:2px solid white;outline-offset:3px}
 #name{font-size:24px}#msg{min-height:24px;padding:3px 0;font-size:16px;color:var(--dim)}#msg.bad{color:#ffb39c}
 .go-row{display:flex;gap:10px;margin-bottom:14px}.go-row>:first-child{flex:1}#code{text-transform:uppercase}#code::placeholder{text-transform:none}
 .wrap{display:flex;flex-wrap:wrap;gap:12px 9px}.none{font-size:16px;color:var(--dim)}
@@ -111,6 +106,11 @@ input,select{background:var(--night2);border:0;border-radius:6px;padding:10px 12
 #graphics{border:1px solid #ffffff38;border-radius:8px;padding:10px 14px;min-width:0}
 #graphics legend{padding:0 8px}
 #graphics label,#pause #timePanel:not([hidden]){display:flex;align-items:center;justify-content:space-between;gap:12px}
-#graphics label+label{margin-top:8px}
-#graphics select{min-width:138px}
+#graphics,#pause #timePanel{box-sizing:border-box;width:100%;margin:0}
+#pause #timePanel{padding:0 15px}
+#graphics label,#pause #timePanel:not([hidden]){display:grid;grid-template-columns:1fr minmax(0,148px);gap:12px;text-align:left}
+#graphics select,#pause #timeChoice{width:100%;min-width:0;height:36px;margin:0;padding:0 10px;text-align:left;box-sizing:border-box}
+#graphics{padding-bottom:14px}
+#graphics label+label{margin-top:12px}
+@media(max-width:390px){#pause>div{padding-inline:12px}#graphics label,#pause #timePanel:not([hidden]){grid-template-columns:1fr 48%;gap:6px;font-size:14px}#graphics select,#pause #timeChoice{font-size:14px;padding-inline:5px}}
 @media(max-height:650px){#pause>div{padding:14px;gap:8px}}

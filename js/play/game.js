@@ -468,8 +468,8 @@ function footsteps(player,state,point,now,landed=false){
   }
 }
 const fpsToggle=$('#showFps'),fpsCounter=$('#fpsCounter');
-fpsToggle.checked=read('pfp-fps',false)===true;
-fpsCounter.hidden=!fpsToggle.checked;
+fpsToggle.value=read('pfp-fps',false)===true?'on':'off';
+fpsCounter.hidden=fpsToggle.value!=='on';
 let fpsStart=null,fpsFrames=0;
 function resetFps(){
   fpsStart=null;
@@ -477,9 +477,9 @@ function resetFps(){
   fpsCounter.textContent='– FPS';
 }
 fpsToggle.onchange=()=>{
-  fpsCounter.hidden=!fpsToggle.checked;
+  fpsCounter.hidden=fpsToggle.value!=='on';
   resetFps();
-  try{localStorage.setItem('pfp-fps',JSON.stringify(fpsToggle.checked))}catch{}
+  try{localStorage.setItem('pfp-fps',JSON.stringify(!fpsCounter.hidden))}catch{}
 };
 document.addEventListener('visibilitychange',resetFps);
 function sampleFps(now){
@@ -492,7 +492,7 @@ function sampleFps(now){
   fpsStart=now;
 }
 function frame(now) {
-  if(fpsToggle.checked && state==='play')sampleFps(now);
+  if(!fpsCounter.hidden && state==='play')sampleFps(now);
   else if(fpsStart!==null)resetFps();
   requestAnimationFrame(frame); const raw = (now - last) / 1000, dt = Math.min(0.05, Math.max(0.001, raw)); last = now; if (raw < 0.2) { avg += (raw - avg) * 0.03; if (++frames > 200 && avg > 1 / 38 && ratio > presets[quality.value][2]) { scale *= Math.max(presets[quality.value][2]/ratio,.85); frames = 60; size(); } }
   link?.step(); let s = idle, tt = now / 1000;
