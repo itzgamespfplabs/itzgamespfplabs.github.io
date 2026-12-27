@@ -1,3 +1,4 @@
+import {slidePose} from './slide.js';
 import { palmHeight, ground, perch } from './world.js';
 import { R } from './body.js';
 import { wallSide, JUKES, FAKE } from './motion.js';
@@ -263,6 +264,7 @@ export class Bandit {
     const act=dance?animate(dance,((this.age-this.danceAt)/dance.dur)%1,REST_POSE,{yaw:0,dist:1,y:0}).pose:null;
     this.twist=spin+(this.sway||0);
     this.camping=(this.camping||0)+((grounded&&s.camp&&!act&&!s.preview?1:0)-(this.camping||0))*(1-Math.exp(-7*dt));
+    if(s.slide)desired=Math.atan2(-.509,-.861);
     const turn=angle(desired-this.root.rotation.y);
     this.root.position.copy(s.p);
     this.root.rotation.y+=turn*(reset||s.preview?1:1-Math.exp(-(climb?24:16)*dt));
@@ -680,6 +682,10 @@ export class Bandit {
     }
     if(!act&&this.glancing>.01&&this.glance)pose.torso[1]=clamp(pose.torso[1]+9*this.glance.side*this.glancing,-20,20);
     this.lastPose=this.snow?clonePose(pose):pose;
+    if(s.slide||this.cryAt!=null){
+      this.lastPose=clonePose(pose);
+      slidePose(this,s,pose);
+    }
     snowPose(this,s,pose);
     g.applyPose(pose);
     followSnow(this,this.root.parent);
@@ -714,6 +720,15 @@ export class Bandit {
       if(this.glancing>.01&&this.over){
         turnTo+=(this.over.yaw-turnTo)*this.glancing;
         tiltTo=blend(tiltTo,this.over.pitch,this.glancing);
+      }
+      if(this.cryAt!=null){
+        const c=(performance.now()-this.cryAt)/1000;
+        if(c>=1.85)this.cryAt=null;
+        else{
+          const k=smooth(clamp(c/.28,0,1))*smooth(clamp((1.85-c)/.42,0,1));
+          tiltTo=blend(tiltTo,.46+.115*sin(c*16),k);
+          turnTo=blend(turnTo,.12*sin(c*10),k);
+        }
       }
       const q=new THREE.Quaternion().setFromEuler(new THREE.Euler(tiltTo,turnTo,0,'YXZ'));
       g.b.head.quaternion.copy(g.b.torso.quaternion).invert().multiply(q);

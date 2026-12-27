@@ -289,7 +289,10 @@ function on(m) {
   if (m.t === 'you') { mine = m.id; me.shown = m.name; code = m.code; } else if (m.t === 'room') roster(m);
   else if (m.t === 'round') { mode = m.mode; if (state === 'play') setTimeout(() => { const p = people.get(mine); if (mode === 'free') return banner('Free roam'); banner(p?.hot ? (mode==='tag'?'You’re it!':'You start lava!') : mode === 'tag' ? 'Tag! Run!' : 'Infection! Run!', p?.hot ? 'hot' : ''); }, 30); }
   else if (m.t === 'over') { banner(`Everyone tagged in ${clock(m.ms)}`);sample('everyone'); }
-  else if (m.t === 'tag') { const a = people.get(m.by), b = people.get(m.id); if (!a || !b) return; a.bandit.strike(b.bandit); feed(`${a.name} tagged ${b.name}`); sample('tagged',m.id===mine?1:.7,m.id===mine?null:b.bandit.root.position); if (m.id === mine) { banner('Tagged! You are faster now', 'hot'); shake = 1;  } else if (m.by === mine) { banner(mode === 'tag' ? 'Got them! Now run' : 'Got them!'); } }
+  else if (m.t === 'tag') { const a = people.get(m.by), b = people.get(m.id); if (!a || !b) return; a.bandit.strike(b.bandit); feed(`${a.name} tagged ${b.name}`); const taggedAt=performance.now(),actor=b.bandit;
+    const sad=taggedAt<actor.slideUntil;
+    if(sad){actor.cryAt=taggedAt;actor.slideUntil=0}
+    sample(sad?'ohNo':'tagged',m.id===mine?1:.7,m.id===mine?null:actor.root.position); if (m.id === mine) { banner('Tagged! You are faster now', 'hot'); shake = 1;  } else if (m.by === mine) { banner(mode === 'tag' ? 'Got them! Now run' : 'Got them!'); } }
   else if (m.t === 'snap') for (const [id, ...s] of m.s) { if (id === mine) continue; const o = people.get(id); if (!o) continue; o.buf.push({ at: m.n, s }); if (o.buf.length > 20) o.buf.shift(); }
 }
 
@@ -413,7 +416,7 @@ if (from) $('#home').href = './?game=' + (from === 'gilla' ? 'gilla' : 'gtag');
 const mix = (a, b, t) => a + (b - a) * t;
 function remote(o, now) {
   const b = o.buf; if (!b.length) return null; const t = now - 130; let i = b.length - 1; while (i > 0 && b[i].at > t) i--; const a = b[i], c = b[Math.min(i + 1, b.length - 1)], u = c === a ? 0 : Math.max(0, Math.min(1, (t - a.at) / (c.at - a.at))), late = c === a ? Math.max(0, Math.min(0.15, (t - a.at) / 1000)) : 0, s = a.s, q = c.s, far = Math.hypot(q[0] - s[0], q[2] - s[2]) > 5, m = (k) => (far ? q[k] : mix(s[k], q[k], u)), l = u > 0.5 ? q : s;
-  const st = o.s || (o.s = { p: {}, v: {}, n: {}, h: {} }); st.p.x = m(0) + s[3] * late; st.p.y = m(1); st.p.z = m(2) + s[5] * late; st.v.x = m(3); st.v.y = m(4); st.v.z = m(5); st.yaw = l[6]; st.juke = readJuke(l[7]); st.emote = readEmote(l[7]); st.camp = l[7] === CAMP; st.feint = readFeint(l); st.mode = st.feint ? st.feint.kind === 'branch' ? 'ground' : 'climb' : st.juke || st.emote || st.camp ? 'ground' : l[7] === DUO ? 'climb' : MODES[l[7]] || 'air'; st.duo = l[7] === DUO; st.n.x = l[8]; st.n.y = l[9]; st.n.z = l[10]; st.h.x = l[11]; st.h.y = l[12]; st.h.z = l[13]; st.ev=l[14];
+  const st = o.s || (o.s = { p: {}, v: {}, n: {}, h: {} }); st.p.x = m(0) + s[3] * late; st.p.y = m(1); st.p.z = m(2) + s[5] * late; st.v.x = m(3); st.v.y = m(4); st.v.z = m(5); st.yaw = l[6]; st.slide=l[7]===28||l[7]===29?{stairs:l[7]===29,t:s[7]===q[7]?m(11):l[11]}:null; st.juke = readJuke(l[7]); st.emote = readEmote(l[7]); st.camp = l[7] === CAMP; st.feint = readFeint(l); st.mode = st.slide?'ground':st.feint ? st.feint.kind === 'branch' ? 'ground' : 'climb' : st.juke || st.emote || st.camp ? 'ground' : l[7] === DUO ? 'climb' : MODES[l[7]] || 'air'; st.duo = l[7] === DUO; st.n.x = l[8]; st.n.y = l[9]; st.n.z = l[10]; st.h.x = l[11]; st.h.y = l[12]; st.h.z = l[13]; st.ev=l[14];
   if(s.length===18&&q.length===18){
     st.viewYaw=s[15]+Math.atan2(Math.sin(q[15]-s[15]),Math.cos(q[15]-s[15]))*u;
     st.viewPitch=m(16);st.hand=l[17]<0?-1:1;
@@ -443,7 +446,7 @@ function wind(dt,pace){
   });
   at.needsUpdate=true;
 }
-const aim = new THREE.Vector3(), eye = new THREE.Vector3(), look1 = new THREE.Vector3(), look2 = new THREE.Vector3(); let last = performance.now(), acc = 0, sendT = 0, boardT = 0, stepP = 0, dist = 5, fov = 68, sentStill = 0, tagT = 0, slow = 0, frames = 0;
+const aim = new THREE.Vector3(), eye = new THREE.Vector3(), look1 = new THREE.Vector3(), look2 = new THREE.Vector3(); let rideCamera=0,last = performance.now(), acc = 0, sendT = 0, boardT = 0, stepP = 0, dist = 5, fov = 68, sentStill = 0, tagT = 0, slow = 0, frames = 0;
 export const debug = { get body() { return body; }, people, keys, quit, get mode() { return mode; }, set yaw(v) { yaw = v; }, get yaw() { return yaw; }, set pitch(v) { pitch = v; }, gl, get link() { return link; }, get mine() { return mine; }, get fps() { return 1 / avg; } }; let avg = 1 / 60;
 function impact(player,surface,volume,point,now){
   if(surface==='metal'){
@@ -453,6 +456,7 @@ function impact(player,surface,volume,point,now){
   sample(surface,volume,point);
 }
 function footsteps(player,state,point,now,landed=false){
+  if(state.slide&&!state.slide.stairs)return;
   const floor=state.mode==='ground';
   if(point&&!landed&&!player.planted&&(point.x<4||point.x>10||point.z<7||point.z>15||point.y>6.1)){
     player.onMetal=false;
@@ -490,6 +494,16 @@ function sampleFps(now){
   fpsCounter.textContent=Math.round(1000*fpsFrames/elapsed)+' FPS';
   fpsFrames=0;
   fpsStart=now;
+}
+function slideEffects(actor,s,now,point){
+  const riding=s.slide&&!s.slide.stairs;
+  if(riding&&!actor.riding){
+    actor.slideUntil=0;
+    sample('wee',1,point);
+  }
+  if(!riding&&actor.riding&&actor.rideTime>1.25)actor.slideUntil=now+3000;
+  actor.riding=!!riding;
+  actor.rideTime=riding?s.slide.t:0;
 }
 function frame(now) {
   if(!fpsCounter.hidden && state==='play')sampleFps(now);
@@ -540,6 +554,8 @@ function frame(now) {
   model.clock=serverTime;
   const snowText=model.snow?.action==='pick'?'Throw':'Snowball';
   if($('#snowball').textContent!==snowText)$('#snowball').textContent=snowText;
+  if(body)slideEffects(model,s,now,null);
+  else {model.riding=false;model.slideUntil=0;model.cryAt=null}
   model.update(s, dt);
   if(body)footsteps(model,body,null,now);
   else {model.onMetal=false;model.nextMetal=0}
@@ -550,6 +566,7 @@ function frame(now) {
     if(!st)continue;
     const k=player.react(st.ev);
     player.clock=serverTime;
+    slideEffects(player,st,now,st.p);
     player.update(st,dt);
     if(k===EV.fling)sample('bark',.48,st.p);
     if(k===EV.bounce)impact(player,surfaceAt(st.p),.5,st.p,now);
@@ -559,7 +576,13 @@ function frame(now) {
   if (state === 'play' && body) {
     eye.set(body.p.x, body.p.y + 0.56, body.p.z); if (aim.distanceTo(eye) > 6) aim.copy(eye); aim.x += (eye.x - aim.x) * dampK(26, dt); aim.z += (eye.z - aim.z) * dampK(26, dt); aim.y += (eye.y - aim.y) * dampK(15, dt);
     const front=me.view==='front'?-1:1,far=me.view==='far'?1.75:1;
-    const cp = Math.cos(pitch), dx = Math.sin(yaw) * cp*front, dy = Math.sin(pitch), dz = Math.cos(yaw) * cp*front, r = reach(aim.x, aim.y, aim.z, dx, dy, dz, view*far); dist += (r - dist) * dampK(r < dist ? 24 : 5, dt); shake = Math.max(0, shake - dt * 2.4); const q = shake * shake * 0.16;
+    const riding=body.slide&&!body.slide.stairs;
+    const orbit=riding&&front===1&&eyes<.1?Math.min(1,body.slide.t/.68):0;
+    rideCamera+=(orbit-rideCamera)*dampK(orbit>rideCamera?12:4,dt);
+    const sideView=rideCamera*rideCamera*(3-2*rideCamera);
+    const cameraYaw=yaw+(calm.matches?0:1.12)*sideView;
+    const cameraPitch=pitch+Math.max(0,(calm.matches?1.06:.54)-pitch)*sideView;
+    const cp = Math.cos(cameraPitch), dx = Math.sin(cameraYaw) * cp*front, dy = Math.sin(cameraPitch), dz = Math.cos(cameraYaw) * cp*front, r = reach(aim.x, aim.y, aim.z, dx, dy, dz, view*far*(1-.28*sideView)); dist += (r - dist) * dampK(r < dist ? 24 : 5, dt); shake = Math.max(0, shake - dt * 2.4); const q = shake * shake * 0.16;
     cam.position.set(aim.x + dx * dist + (Math.random() - 0.5) * q, Math.max(ground(aim.x + dx * dist, aim.z + dz * dist) + 0.2, aim.y + dy * dist) + (Math.random() - 0.5) * q, aim.z + dz * dist); cam.lookAt(aim.x, aim.y, aim.z);
     if(eyes>0){
       const e=eyes*eyes*(3-2*eyes),fx=-Math.sin(yaw),fz=-Math.cos(yaw);
@@ -573,7 +596,8 @@ function frame(now) {
     model.root.visible = eyes>.6 || dist > 0.9 || !!body.beat;
     const pace=Math.hypot(body.v.x,body.v.z),fast=Math.max(0,Math.min(1,(pace-4.2)/3))*(body.lone?.3:1);
     rush+=(fast-rush)*dampK(fast>rush?5:3.5,dt);
-    const want=66+Math.min(4,pace*.8)+(calm.matches?4:20)*rush;fov+=(want-fov)*dampK(8,dt);
+    const chute=body.slide&&!body.slide.stairs?Math.sin(Math.PI*body.slide.t/1.56):0;
+    const want=66+(calm.matches?3:17)*chute+Math.min(4,pace*.8)+(calm.matches?4:20)*rush;fov+=(want-fov)*dampK(8,dt);
     wind(dt,pace);
   } else { const a = 0.35 + Math.sin(tt * 0.25) * 0.25, w = innerWidth > 860; model.root.visible = true; const side = 0; cam.position.set(stand.x + Math.sin(a) * 2.28, idle.p.y + 0.55, stand.z + Math.cos(a) * 2.28); aim.set(stand.x + Math.cos(a) * -side, idle.p.y + 0.24, stand.z - Math.sin(a) * -side); cam.lookAt(aim); rush=0;streaks.visible=false; fov += (52 - fov) * dampK(5, dt); idle.yaw = a; }
   if (Math.abs(cam.fov - fov) > 0.02) { cam.fov = fov; cam.updateProjectionMatrix(); }

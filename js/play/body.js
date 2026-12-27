@@ -1,3 +1,4 @@
+import {slideStep} from './slide.js';
 import { wallSide, JUKES, FAKE, EMOTES } from './motion.js';
 import { near, around, touch, ground, clear, perch, summit, branches, RW, TOP } from './world.js';
 export const R = 0.42, SIDE = 0.3, HOLD = 1.02;
@@ -24,12 +25,14 @@ export const girth=y=>SIDE+(R-SIDE)*Math.max(0,Math.min(1,y/.55));
 
 export class Body {
   constructor(p) { this.v = { x: 0, y: 0, z: 0 }; this.n = { x: 0, y: 1, z: 0 }; this.h = { x: 0, y: 0, z: 0 }; this.put(p); }
-  put(p) { this.p = { x: p.x, y: p.y, z: p.z }; this.v.x = this.v.y = this.v.z = 0; Object.assign(this, { time:0, juke:null, want:null, emote:null, mark:null, markT:0, side:0, hugT:-1, soar:!!this.soar, nest:null, nestAt:0, nestT:0, keep:null, edgeT:0, campT:0, camp:false, pace:0, lead:{x:0,z:0}, offWall:0, peeled:null, lid:null, rest:0, held:0, holding:false, grab:0, autoT:0, tipT:0, shove:null, feint:null, lone:false, duo:false, calmT:0, away:null, guide:null, perch:0, spot:null, bough:null, boughT:-1, offT:0, offer:null, wall:null, opposite:null, second:null, target:null, two:false, slick:false, beat:null, streak:0, misses:0, hand:1, branchHand:1, result:null, contact:null, yaw: 0, mode: 'air', stam: STAM, coy: 0, buf: 0, held: 0, lock: 0, steer: 0, chain: 0, chainT: 0, swings: 0, tired: 0, hugging:false, skip: -1, skipT: 0, bar: null, ev: 0, evs: [], was: false, idle: 0 }); }
+  put(p) { this.p = { x: p.x, y: p.y, z: p.z }; this.v.x = this.v.y = this.v.z = 0; Object.assign(this, { time:0, slide:null,slideCooldown:0, juke:null, want:null, emote:null, mark:null, markT:0, side:0, hugT:-1, soar:!!this.soar, nest:null, nestAt:0, nestT:0, keep:null, edgeT:0, campT:0, camp:false, pace:0, lead:{x:0,z:0}, offWall:0, peeled:null, lid:null, rest:0, held:0, holding:false, grab:0, autoT:0, tipT:0, shove:null, feint:null, lone:false, duo:false, calmT:0, away:null, guide:null, perch:0, spot:null, bough:null, boughT:-1, offT:0, offer:null, wall:null, opposite:null, second:null, target:null, two:false, slick:false, beat:null, streak:0, misses:0, hand:1, branchHand:1, result:null, contact:null, yaw: 0, mode: 'air', stam: STAM, coy: 0, buf: 0, held: 0, lock: 0, steer: 0, chain: 0, chainT: 0, swings: 0, tired: 0, hugging:false, skip: -1, skipT: 0, bar: null, ev: 0, evs: [], was: false, idle: 0 }); }
   fire(k) { this.ev = (Math.floor(this.ev / 8) + 1) * 8 + k; this.evs.push(k); }
   step(dt, inp, hot, slow = 1) {
     const base = hot ? HOT : FREE, K = {...base, top: base.run, run: base.run * (T.slow + (1 - T.slow) * this.pace)}, { p, v } = this;
     let wx = inp.x, wz = inp.z; const wl = Math.hypot(wx, wz); if (wl > 1) { wx /= wl; wz /= wl; }
-    this.time+=dt;if(!this.beat)this.slick=false;
+    this.time+=dt;
+    if(slideStep(this,dt,wx,wz,inp.jump))return;
+    if(!this.beat)this.slick=false;
     this.lone=inp.run===false;this.duo=inp.run===true;
     this.momentum(dt,wx,wz,inp.run===false);
     const press=inp.press ?? (!('press' in inp) && inp.jump && !this.was ? this.time : null);
