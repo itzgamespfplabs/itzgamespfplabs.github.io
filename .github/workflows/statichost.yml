@@ -1,0 +1,14 @@
+name: Publish StaticHost
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions: {}
+concurrency: statichost-production
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Trigger build from main
+        run: curl --fail-with-body --silent --show-error --max-time 540 --request POST https://builder.statichost.eu/pfplabs
