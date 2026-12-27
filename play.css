@@ -98,3 +98,11 @@ input,select{background:var(--night2);border:0;border-radius:6px;padding:10px 12
 
 #snowAim{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);border:2px solid white;box-shadow:0 0 2px 1px #182817;border-radius:50%;width:9px;height:9px}
 #snowAim.target{width:17px;height:17px;border-color:#bcff60;background:#bcff6033}
+
+#pause>div{max-height:calc(100dvh - 24px);overflow:auto;max-width:96vw}
+#graphics{border:1px solid #ffffff38;border-radius:8px;padding:10px 14px;min-width:0}
+#graphics legend{padding:0 8px}
+#graphics label,#pause #timePanel:not([hidden]){display:flex;align-items:center;justify-content:space-between;gap:12px}
+#graphics label+label{margin-top:8px}
+#graphics select{min-width:138px}
+@media(max-height:650px){#pause>div{padding:14px;gap:8px}}

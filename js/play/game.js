@@ -13,9 +13,33 @@ import { wake, hush, quiet, prepare, sample, ambience, listen } from './sound.js
 
 const $ = (s) => document.querySelector(s), el = (t, p = {}, ...k) => { const e = Object.assign(document.createElement(t), p); e.append(...k); return e; }, dampK = (k, dt) => 1 - Math.exp(-k * dt), read = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
 const touchy = matchMedia('(pointer:coarse)').matches, root = document.documentElement, from = new URLSearchParams(location.search).get('from');
-const canvas = $('#game'), gl = new THREE.WebGLRenderer({ canvas, antialias: !touchy, powerPreference: 'high-performance' }); gl.shadowMap.enabled = true; let ratio = Math.min(devicePixelRatio, touchy ? 1.4 : 1.75);
+const lightDevice=touchy||/CrOS/.test(navigator.userAgent)||navigator.deviceMemory<=4||navigator.hardwareConcurrency<=4;
+const presets={low:[.8,720000,.5],medium:[1.15,1500000,.7],high:[1.75,4000000,.85]};
+const quality=$('#quality'),localTime=$('#localTime');
+for(const option of $('#timeChoice').options)localTime.add(option.cloneNode(true));
+function preference(control,key,fallback){
+  control.value=read(key,fallback);
+  if(!control.value)control.value=fallback;
+  control.addEventListener('change',()=>{try{localStorage.setItem(key,JSON.stringify(control.value))}catch{}});
+}
+preference(quality,'pfp-quality',lightDevice?'low':'high');
+preference(localTime,'pfp-local-time','room');
+const canvas=$('#game'),gl=new THREE.WebGLRenderer({canvas,antialias:!lightDevice,powerPreference:'high-performance'});
+let ratio,scale=1;
 const world = await makeScene(touchy), scene = world.scene, cam = new THREE.PerspectiveCamera(68, 1, 0.1, 400);
-const size = () => { gl.setPixelRatio(ratio); const w=canvas.clientWidth||1,h=canvas.clientHeight||1;gl.setSize(w,h,false);cam.aspect=w/h; cam.updateProjectionMatrix(); }; addEventListener('resize', size);new ResizeObserver(size).observe(canvas);size();
+const size = () => {
+  const w=canvas.clientWidth||1,h=canvas.clientHeight||1;
+  const [cap,pixels]=presets[quality.value];
+  ratio=Math.min(devicePixelRatio,cap,Math.sqrt(pixels/(w*h)))*scale;
+  gl.setPixelRatio(ratio);gl.setSize(w,h,false);cam.aspect=w/h; cam.updateProjectionMatrix(); }; addEventListener('resize', size);new ResizeObserver(size).observe(canvas);
+function applyGraphics(){
+  scale=1;
+  gl.shadowMap.enabled=quality.value==='high';
+  scene.traverse(m=>{if(m.isDirectionalLight)m.castShadow=gl.shadowMap.enabled});
+  size();
+}
+quality.onchange=applyGraphics;
+applyGraphics();
 
 const codeInt = (c) => { const [r, g, b] = [...String(c)].map((d) => Math.round((+d / 9) * 255)); return (r << 16) | (g << 8) | b; };
 const saved = () => ['cc', 'gl'].flatMap((k) => read(k + '-chars', []).map((c) => ({ ...c, side: k, c: codeInt(c.s?.code || '940') }))).sort((a, b) => (a.side === (from === 'gilla' ? 'gl' : 'cc') ? 0 : 1) - (b.side === (from === 'gilla' ? 'gl' : 'cc') ? 0 : 1));
@@ -320,7 +344,10 @@ const marker=new THREE.Group();
 }
 const keys = new Set(), stick = { x: 0, y: 0 }; let jumpTouch = false;
 const playKeys = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'];
-addEventListener('keydown', (e) => { if (typing || state !== 'play' || !$('#pause').hidden || (e.repeat&&!keys.has(e.code))) return; if (playKeys.includes(e.code)) e.preventDefault(); if(e.code==='Space'&&!e.repeat&&!keys.has(e.code))taps.push(e.timeStamp);
+addEventListener('keydown', (e) => { if(e.code==='Escape'&&state==='play'&&!typing&&!bossOpen&&!wheel.open&&!document.pointerLockElement&&$('#pause').hidden){
+    clearInput();$('#pause').hidden=false;return;
+  }
+  if (typing || state !== 'play' || !$('#pause').hidden || (e.repeat&&!keys.has(e.code))) return; if (playKeys.includes(e.code)) e.preventDefault(); if(e.code==='Space'&&!e.repeat&&!keys.has(e.code))taps.push(e.timeStamp);
 if(e.code==='KeyB'&&!e.repeat&&!e.ctrlKey&&!e.metaKey&&!e.altKey){e.preventDefault();return useSnow()}
 if(e.code==='KeyO'&&!e.repeat&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&people.get(mine)?.owner){e.preventDefault();return showBoss(!bossOpen)}
 if(e.code==='KeyT'&&!e.repeat&&!e.ctrlKey&&!e.metaKey&&!e.altKey){e.preventDefault();return openChat()}
@@ -441,7 +468,7 @@ function footsteps(player,state,point,now,landed=false){
   }
 }
 function frame(now) {
-  requestAnimationFrame(frame); const raw = (now - last) / 1000, dt = Math.min(0.05, Math.max(0.001, raw)); last = now; if (raw < 0.2) { avg += (raw - avg) * 0.03; if (++frames > 200 && avg > 1 / 38 && ratio > 0.8) { ratio = Math.max(0.75, ratio * 0.82); frames = 60; size(); } }
+  requestAnimationFrame(frame); const raw = (now - last) / 1000, dt = Math.min(0.05, Math.max(0.001, raw)); last = now; if (raw < 0.2) { avg += (raw - avg) * 0.03; if (++frames > 200 && avg > 1 / 38 && ratio > presets[quality.value][2]) { scale *= Math.max(presets[quality.value][2]/ratio,.85); frames = 60; size(); } }
   link?.step(); let s = idle, tt = now / 1000;
   if (state === 'play' && body) {
     const self = people.get(mine), hot = !!self?.hot, frozen = !$('#pause').hidden || performance.now() < freeze || phase === 'over'; const inp = frozen ? { x: 0, z: 0, jump: false } : input(); acc = Math.min(0.1, acc + dt); while (acc > 1 / 120) { const startMs=now-acc*1000;
@@ -556,7 +583,7 @@ function frame(now) {
       note(from===mine?'Hit '+people.get(to).name+'!':'Snowball from '+(people.get(from)?.name||'another player'));
     }
   });
-  world.tick(tt, s.p, serverTime,skyMode); gl.render(scene, cam);
+  world.tick(tt, s.p, serverTime,localTime.value==="room"?skyMode:localTime.value); gl.render(scene, cam);
 }
 root.dataset.on = 'menu'; menu(); await document.fonts.load('20px Minecraft').catch(() => {}); requestAnimationFrame(frame); $('#load').remove();
 if (location.hostname === '127.0.0.1' || location.hostname === 'localhost') window.bb = debug;

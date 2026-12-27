@@ -11,15 +11,16 @@ const glow = (() => { const c = document.createElement('canvas'); c.width = c.he
 export const halo = (color, size, opacity = 0.6) => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, color, transparent: true, opacity, depthWrite: false, blending: THREE.AdditiveBlending })); s.scale.setScalar(size); return s; };
 
 
-let lava;
-function gameLava(){
-  return lava??=loadTex(new URL('../../assets/tex/lavasmall.png',import.meta.url).href).then(source=>{
+const lava=new Map();
+function gameLava(repeat=2.4){
+  if(!lava.has(repeat))lava.set(repeat,loadTex(new URL('../../assets/tex/lavasmall.png',import.meta.url).href).then(source=>{
     const texture=source.clone();
     texture.wrapS=texture.wrapT=THREE.RepeatWrapping;
-    texture.repeat.set(2.4,2.4);
+    texture.repeat.set(repeat,repeat);
     texture.needsUpdate=true;
     return texture;
-  });
+  }));
+  return lava.get(repeat);
 }
 const SIZE={gorilla:1.08,gilla:1.29};
 const clampTo=(x,a,b)=>Math.max(a,Math.min(b,x));
@@ -104,7 +105,7 @@ export class Bandit {
     await g.setFur(this.skin);
     if(version!==this.version)return;
     if(this.hot){
-      const texture=await gameLava();
+      const texture=await gameLava(3.4);
       if(version!==this.version)return;
       g.bodyMat.map=texture;g.u.uFur.value=0;
     }
