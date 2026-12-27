@@ -577,12 +577,12 @@ function frame(now) {
     eye.set(body.p.x, body.p.y + 0.56, body.p.z); if (aim.distanceTo(eye) > 6) aim.copy(eye); aim.x += (eye.x - aim.x) * dampK(26, dt); aim.z += (eye.z - aim.z) * dampK(26, dt); aim.y += (eye.y - aim.y) * dampK(15, dt);
     const front=me.view==='front'?-1:1,far=me.view==='far'?1.75:1;
     const riding=body.slide&&!body.slide.stairs;
-    const orbit=riding&&front===1&&eyes<.1?Math.min(1,body.slide.t/.68):0;
-    rideCamera+=(orbit-rideCamera)*dampK(orbit>rideCamera?12:4,dt);
-    const sideView=rideCamera*rideCamera*(3-2*rideCamera);
-    const cameraYaw=yaw+(calm.matches?0:1.12)*sideView;
-    const cameraPitch=pitch+Math.max(0,(calm.matches?1.06:.54)-pitch)*sideView;
-    const cp = Math.cos(cameraPitch), dx = Math.sin(cameraYaw) * cp*front, dy = Math.sin(cameraPitch), dz = Math.cos(cameraYaw) * cp*front, r = reach(aim.x, aim.y, aim.z, dx, dy, dz, view*far*(1-.28*sideView)); dist += (r - dist) * dampK(r < dist ? 24 : 5, dt); shake = Math.max(0, shake - dt * 2.4); const q = shake * shake * 0.16;
+    // Keep the player's heading. Lift the chase camera above the ladder.
+    const lift=riding&&front===1&&eyes<.1?Math.min(1,body.slide.t/.52):0;
+    rideCamera+=(lift-rideCamera)*dampK(lift>rideCamera?15:5,dt);
+    const follow=rideCamera*rideCamera*(3-2*rideCamera);
+    const cameraPitch=pitch+Math.max(0,.91-pitch)*follow;
+    const cp = Math.cos(cameraPitch), dx = Math.sin(yaw) * cp*front, dy = Math.sin(cameraPitch), dz = Math.cos(yaw) * cp*front, r = reach(aim.x, aim.y, aim.z, dx, dy, dz, view*far*(1-.36*follow)); dist += (r - dist) * dampK(r < dist ? 24 : 5, dt); shake = Math.max(0, shake - dt * 2.4); const q = shake * shake * 0.16;
     cam.position.set(aim.x + dx * dist + (Math.random() - 0.5) * q, Math.max(ground(aim.x + dx * dist, aim.z + dz * dist) + 0.2, aim.y + dy * dist) + (Math.random() - 0.5) * q, aim.z + dz * dist); cam.lookAt(aim.x, aim.y, aim.z);
     if(eyes>0){
       const e=eyes*eyes*(3-2*eyes),fx=-Math.sin(yaw),fz=-Math.cos(yaw);
@@ -595,11 +595,13 @@ function frame(now) {
     if(cam.near!==close){cam.near=close;cam.updateProjectionMatrix()}
     model.root.visible = eyes>.6 || dist > 0.9 || !!body.beat;
     const pace=Math.hypot(body.v.x,body.v.z),fast=Math.max(0,Math.min(1,(pace-4.2)/3))*(body.lone?.3:1);
-    rush+=(fast-rush)*dampK(fast>rush?5:3.5,dt);
-    const chute=body.slide&&!body.slide.stairs?Math.sin(Math.PI*body.slide.t/1.56):0;
-    const want=66+(calm.matches?3:17)*chute+Math.min(4,pace*.8)+(calm.matches?4:20)*rush;fov+=(want-fov)*dampK(8,dt);
+    const chute=riding?Math.min(1,body.slide.t/.55,(1.56-body.slide.t)/.26):0;
+    const targetRush=Math.max(fast,chute);
+    rush+=(targetRush-rush)*dampK(targetRush>rush?7:3.5,dt);
+    const want=66+Math.min(4,pace*.8)+(calm.matches?4:20)*rush+(calm.matches?0:3)*chute;
+    fov+=(want-fov)*dampK(8,dt);
     wind(dt,pace);
-  } else { const a = 0.35 + Math.sin(tt * 0.25) * 0.25, w = innerWidth > 860; model.root.visible = true; const side = 0; cam.position.set(stand.x + Math.sin(a) * 2.28, idle.p.y + 0.55, stand.z + Math.cos(a) * 2.28); aim.set(stand.x + Math.cos(a) * -side, idle.p.y + 0.24, stand.z - Math.sin(a) * -side); cam.lookAt(aim); rush=0;streaks.visible=false; fov += (52 - fov) * dampK(5, dt); idle.yaw = a; }
+  } else { const a = 0.35 + Math.sin(tt * 0.25) * 0.25, w = innerWidth > 860; model.root.visible = true; const side = 0; cam.position.set(stand.x + Math.sin(a) * 2.28, idle.p.y + 0.55, stand.z + Math.cos(a) * 2.28); aim.set(stand.x + Math.cos(a) * -side, idle.p.y + 0.24, stand.z - Math.sin(a) * -side); cam.lookAt(aim); rush=rideCamera=0;streaks.visible=false; fov += (52 - fov) * dampK(5, dt); idle.yaw = a; }
   if (Math.abs(cam.fov - fov) > 0.02) { cam.fov = fov; cam.updateProjectionMatrix(); }
   rings.forEach((ring,i)=>{
     const hit=body?.contact?.until>=body?.time?body?.contact:null;

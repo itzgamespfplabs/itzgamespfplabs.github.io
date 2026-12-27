@@ -51,15 +51,24 @@ export function slidePose(actor,s,pose){
   const climb=r?.stairs?ease(t/.15)*ease((1-t)/.16):0;
   if(!ride&&!climb&&!cry)return;
   const mix=(a,b,k)=>a+(b-a)*k;
-  pose.torso[0]=mix(mix(pose.torso[0],-16,ride),14+4*sob,cry);
-  pose.torso[2]+=ride*4*Math.sin(6*t)+cry*2*sob;
-  pose.y-=ride*.065+cry*(.035+.014*sob);
+  const drop=ease((t-.25)/.45)*(1-ease((t-.8)/.46));
+  const settle=Math.exp(-((t-1.19)**2)/.016);
+  pose.torso[0]=mix(mix(pose.torso[0],-6-12*drop+9*settle,ride),14+4*sob,cry);
+  pose.torso[1]=mix(pose.torso[1],3*Math.sin(5*t),ride);
+  pose.torso[2]=mix(pose.torso[2],3*Math.sin(6*t),ride)+cry*2*sob;
+  // The uphill edge rises behind the hips at the steepest bend.
+  const bend=ease((t-.47)/.24)*(1-ease((t-.83)/.18));
+  const clearance=actor.gl?.008+.146*bend+.045*drop:.032+.178*bend+.15*drop;
+  const edge=r&&!r.stairs ? .07*(1-ride):0;
+  pose.y=mix(pose.y,clearance-.012*settle,ride)+edge-cry*(.035+.014*sob);
   for(const side of ['L','R']){
     const sign=side==='L'?1:-1,a=pose[side],wave=Math.sin(8*t+sign*.8),step=sign*Math.sin(t*5*Math.PI);
-    const target=cry?[sign*(.135+.032*Math.sin(12*c)),.32+.035*Math.sin(13*c+sign),.295]:ride?[sign*(.46+.085*wave),.72+.05*wave,.075+.11*Math.cos(7*t)]:[sign*.31,.22+.31*step,.42];
+    const target=cry?[sign*(.135+.032*Math.sin(12*c)),.32+.035*Math.sin(13*c+sign),.295]:ride?[sign*(.43+.06*wave+.105*settle),.64+.1*drop+.055*wave-.15*settle,.23-.21*drop+.09*Math.cos(7*t+sign*.45)]:[sign*.31,.22+.31*step,.42];
     const k=cry||ride||climb;
     a.t=a.t.map((v,i)=>mix(v,target[i],k));
+    if(r&&!r.stairs)a.t[1]=Math.max(a.t[1],actor.gl ? -.03 : -.08);
     a.f=a.i=mix(a.f,cry?.86:ride?.02:.45,k);
+    if(r&&!r.stairs)a.p=[sign*.85,.35,-.3];
     a.d=cry?[[0,1,0],[0,0,-1]]:ride?[[sign*.26,1,0],[0,0,1]]:[[0,1,0],[0,0,1]];
   }
 }
