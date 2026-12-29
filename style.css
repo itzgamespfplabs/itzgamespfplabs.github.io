@@ -155,3 +155,4 @@ a.key{display:inline-flex;align-items:center;text-decoration:none}
 #characterList img{width:60px;height:60px;object-fit:contain}
 #characterList button:first-of-type{flex:1;overflow-wrap:anywhere}
 #library .key{font-size:15px}
+.marked{font-size:13px;opacity:.7;margin:10px 0 0}

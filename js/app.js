@@ -5,6 +5,7 @@ import * as gilla from './gilla.js';
 import { MORE_FACES } from './faces.js';
 import { PARTS, KITS, EXTRA_COLOUR, paint } from './makeup.js';
 import { LOOKS, shade } from './shaders.js';
+import { mark as stamp, sign } from './mark.js';
 
 const GILLA = document.documentElement.dataset.game === 'gilla';
 const { POSES } = GILLA ? gilla : gtPoses, { ANIMS, sample } = GILLA ? gilla : gtAnims;
@@ -723,8 +724,9 @@ $('#sizes').append(...[512, 1024, 2048].map((n) => el('button', { className: 'ke
 function freeze() { const a = playing(); if (!a) { live = target(); extra = 0; } vel.fill(0); squash = squashV = 0; draw(a ? phase : 0); }
 function render(n) {
   freeze();
-  const c = el('canvas'); c.width = c.height = n; compose(c.getContext('2d'), n, playing() ? phase : 0, lookOf(), isBare(), isBare()); dirty = true;
-  return new Promise((ok, no) => c.toBlob((b) => (b ? ok(b) : no(new Error('no image'))), 'image/png'));
+  const c = el('canvas'); c.width = c.height = n; const x = c.getContext('2d', { willReadFrequently: true }); compose(x, n, playing() ? phase : 0, lookOf(), isBare(), isBare()); dirty = true;
+  const d = x.getImageData(0, 0, n, n); stamp(d.data, n); x.putImageData(d, 0, 0);
+  return new Promise((ok, no) => c.toBlob((b) => (b ? ok(sign(b)) : no(new Error('no image'))), 'image/png'));
 }
 $('#save').onclick = () => {
   play('open'); $('#saymsg').textContent = ''; $('#saver').showModal(); busy = true; syncBare(); preview();
@@ -768,7 +770,7 @@ $('#gmake').onclick = async () => {
     for (let i = 0; i < count; i++) {
       const p = i / count, m = moment(a, p); live = m.v; extra = m.sq;
       const cut = N(); g.applyPose(unflat(live.slice(0, cut))); g.root.scale.set(1 - extra * 0.5, 1 + extra, 1 - extra * 0.5); fxFrame(p); placeCamera(roomy(live.slice(cut))); g.root.updateMatrixWorld(true); placePlate(p);
-      compose(x, n, p, lookOf(), clear, clear); frames.push(x.getImageData(0, 0, n, n).data.buffer); bar.value = (i + 1) / count * 0.5;
+      compose(x, n, p, lookOf(), clear, clear); const d = x.getImageData(0, 0, n, n).data; stamp(d, n, 1.2, 3); frames.push(d.buffer); bar.value = (i + 1) / count * 0.5;
       if (i % 3 === 2) await new Promise((r) => setTimeout(r));
       if (me !== job) return;
     }

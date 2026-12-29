@@ -47,6 +47,7 @@ onmessage = ({ data: { frames, n, delay, clear } }) => {
   const bayer = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v - 7.5) * 0.6), cl = (v) => (v < 0 ? 0 : v > 255 ? 255 : v);
   const o = new Out(); o.bytes([71, 73, 70, 56, 57, 97]); o.short(n); o.short(n); o.bytes([0xf7, T, 0]); o.bytes(pal);
   o.bytes([0x21, 0xff, 11, ...[...'NETSCAPE2.0'].map((c) => c.charCodeAt(0)), 3, 1, 0, 0, 0]);
+  const note = [..."Made with ItzGame's PFP Labs - https://itzgamespfplabs.github.io"].map((c) => c.charCodeAt(0)); o.bytes([0x21, 0xfe, note.length, ...note, 0]);
   let shown = null;
   fr.forEach((f, fi) => {
     const ix = new Uint8Array(n * n), px = new Uint8Array(n * n);

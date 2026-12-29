@@ -74,6 +74,7 @@
   <div class="row" id="sizes"></div>
   <div class="row"><button class="key go" id="dl">Download PNG</button><button class="key" id="copy">Copy</button><button class="key" id="shut">Close</button></div>
   <p id="saymsg" role="status"></p>
+  <p class="marked">Pictures carry an invisible PFP Labs mark.</p>
 </dialog>
 <dialog id="gifer">
   <h2>Save GIF</h2>
@@ -84,6 +85,7 @@
   <div class="row" id="gfps"></div>
   <div class="row"><button class="key go" id="gmake">Make GIF</button><button class="key go" id="gdl" hidden>Download</button><button class="key" id="gshut">Close</button></div>
   <p id="gmsg" role="status"></p>
+  <p class="marked">GIFs carry an invisible PFP Labs mark.</p>
 </dialog>
 <div id="toast" role="status" aria-live="polite"></div>
 <input type="file" id="file" accept="image/*" hidden>
@@ -96,7 +98,7 @@ const game = document.documentElement.dataset.game;
 const latest = (list) => Promise.race([Promise.allSettled(list.map((f) => fetch(f, { cache: 'no-cache' }).then((r) => r.arrayBuffer()))), new Promise((ok) => setTimeout(ok, 4000))]);
 if (game !== 'home') {
   const dir = game === 'gilla' ? 'gilla-local/' : 'assets/', sheets = ['hat', 'face', 'neck', 'body', 'badge', 'back', 'bottom', 'hold', 'poses', 'anims', ...(game === 'gilla' ? ['faces', 'skins'] : ['hands', 'fur'])];
-  await latest(['style.css', ...['app', 'engine', 'poses', 'anims', 'gilla', 'faces', 'makeup', 'shaders', 'gif'].map((f) => `js/${f}.js`), dir + 'manifest.json', ...sheets.map((f) => `${dir}thumbs/${f}.webp`)]);
+  await latest(['style.css', ...['app', 'engine', 'poses', 'anims', 'gilla', 'faces', 'makeup', 'shaders', 'gif', 'mark'].map((f) => `js/${f}.js`), dir + 'manifest.json', ...sheets.map((f) => `${dir}thumbs/${f}.webp`)]);
   import('./js/app.js');
 } else {
   const quiet=()=>localStorage.getItem('cc-mute')==='1';
