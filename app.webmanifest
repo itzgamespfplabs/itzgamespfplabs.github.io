@@ -1,0 +1,22 @@
+{
+  "id": "/",
+  "name": "ItzGame's PFP Labs",
+  "short_name": "PFP Labs",
+  "description": "Fan-made labs for making Gorilla Tag and GILLA profile pictures and GIFs.",
+  "lang": "en",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#14161c",
+  "theme_color": "#14161c",
+  "categories": ["entertainment", "graphics"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Gorilla Tag PFP", "url": "./?game=gtag", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "GILLA VR PFP", "url": "./?game=gilla", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] }
+  ]
+}

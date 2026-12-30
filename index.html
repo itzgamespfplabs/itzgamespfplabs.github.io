@@ -10,6 +10,12 @@
 <meta name="description" content="Fan-made labs for making Gorilla Tag and GILLA profile pictures and GIFs.">
 <meta name="theme-color" content="#17301f">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8'><path fill='%23ffc93c' d='M1 2h6v5H1z'/><path fill='%2317301f' d='M2 1h2v1H2zM3 3h2v3H3zM2 4h4v1H2z'/></svg>">
+<link rel="manifest" href="app.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="PFP Labs">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
 <link rel="preload" href="fonts/Minecraft-Regular.otf" as="font" type="font/otf" crossorigin>
 <link rel="stylesheet" href="style.css">
 </head>
@@ -21,6 +27,7 @@
     <a class="pick gtag" href="?game=gtag"><img src="img/gtag.webp" alt=""><b>Gorilla Tag</b></a>
     <a class="pick gilla" href="?game=gilla"><img src="gilla-local/thumbs/card.webp" alt=""><b>GILLA VR</b></a>
   </div>
+  <button class="key" id="install" type="button" hidden>Install app</button>
   <p class="small">Fan-made. Not affiliated with or approved by Another Axiom or GILLA.</p>
 </section>
 <header>
@@ -87,6 +94,20 @@
   <p id="gmsg" role="status"></p>
   <p class="marked">GIFs carry an invisible PFP Labs mark.</p>
 </dialog>
+<dialog id="guide">
+  <h2>Get the app</h2>
+  <ol class="for-phone">
+    <li>Tap the Share button, the square with an arrow. It may be inside the "..." menu.</li>
+    <li>Scroll down and tap "Add to Home Screen".</li>
+    <li>Tap "Add".</li>
+  </ol>
+  <p class="for-phone">Can't find it? Open this page in Safari and try again.</p>
+  <ol class="for-mac">
+    <li>Open the File menu in Safari.</li>
+    <li>Choose "Add to Dock", then "Add".</li>
+  </ol>
+  <button class="key" type="button">Got it</button>
+</dialog>
 <div id="toast" role="status" aria-live="polite"></div>
 <input type="file" id="file" accept="image/*" hidden>
 <script>
@@ -94,6 +115,7 @@ if (document.documentElement.dataset.game === 'gilla') { document.querySelector(
 if (location.protocol === 'file:') document.querySelector('#load span').innerHTML = 'Almost there!<br><br>Close this tab and double-click<br>"Start PFP Labs"<br>in the folder above this one.';
 </script>
 <script type="module">
+import './js/install.js';
 const game = document.documentElement.dataset.game;
 const latest = (list) => Promise.race([Promise.allSettled(list.map((f) => fetch(f, { cache: 'no-cache' }).then((r) => r.arrayBuffer()))), new Promise((ok) => setTimeout(ok, 4000))]);
 if (game !== 'home') {

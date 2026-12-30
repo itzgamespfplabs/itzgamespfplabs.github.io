@@ -156,3 +156,8 @@ a.key{display:inline-flex;align-items:center;text-decoration:none}
 #characterList button:first-of-type{flex:1;overflow-wrap:anywhere}
 #library .key{font-size:15px}
 .marked{font-size:13px;opacity:.7;margin:10px 0 0}
+#install{justify-self:center;margin-top:14px}
+#home{grid-template-rows:auto auto 1fr auto auto}
+#guide ol{text-align:left;margin:0 0 14px;padding-left:22px;font-size:16px}#guide li{margin:0 0 10px}
+#guide[data-on=mac] .for-phone,#guide[data-on=phone] .for-mac{display:none}
+@media(display-mode:standalone){body{padding:0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}}

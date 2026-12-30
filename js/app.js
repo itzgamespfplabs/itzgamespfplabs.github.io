@@ -713,6 +713,17 @@ addEventListener('dragstart', (e) => e.preventDefault());
 addEventListener('dragover', (e) => e.preventDefault());
 addEventListener('drop', (e) => { e.preventDefault(); if (live && !e.dataTransfer.types.includes('text/uri-list') && e.dataTransfer.files.length) useFile(e.dataTransfer.files[0]); });
 
+const HOMED = navigator.standalone === true && !!navigator.canShare;
+let held = null;
+async function give(blob, name, line) {
+  const file = new File([blob], name, { type: blob.type });
+  if (HOMED && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file] }); play('save'); line.textContent = 'Done.'; return true; }
+    catch (e) { line.textContent = e.name === 'AbortError' ? '' : 'Ready. Tap the button once more to save it.'; return e.name === 'AbortError'; }
+  }
+  const url = URL.createObjectURL(blob); el('a', { href: url, download: name }).click(); setTimeout(() => URL.revokeObjectURL(url), 10000);
+  play('save'); line.textContent = 'Saved to your downloads.'; return true;
+}
 let size = 1024;
 let bare = false; const isBare = () => bare || S.bg.type === 'none';
 const bareRow = (box, then) => {
@@ -738,18 +749,18 @@ function preview() {
 const syncBare = bareRow('#bare', () => { $('#saymsg').textContent = ''; preview(); });
 $('#dl').onclick = async () => {
   try {
-    const url = URL.createObjectURL(await render(size)); el('a', { href: url, download: `${GILLA ? 'gilla' : 'monke'}-pfp-${fixedFur() ? 'special' : S.code}.png` }).click(); setTimeout(() => URL.revokeObjectURL(url), 10000);
-    play('save'); $('#saymsg').textContent = 'Saved to your downloads.';
+    const key = `${size}${isBare()}`, blob = held?.key === key ? held.blob : await render(size);
+    held = await give(blob, `${GILLA ? 'gilla' : 'monke'}-pfp-${fixedFur() ? 'special' : S.code}.png`, $('#saymsg')) ? null : { key, blob };
   } catch { play('error'); $('#saymsg').textContent = 'Could not make the picture. Try a smaller size.'; }
 };
 $('#copy').onclick = async () => {
   try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': render(size) })]); play('save'); $('#saymsg').textContent = 'Copied. Paste it anywhere.'; }
   catch { play('error'); $('#saymsg').textContent = 'This browser blocked copying. Use Download PNG.'; }
 };
-$('#saver').addEventListener('close', () => { busy = false; dirty = true; });
+$('#saver').addEventListener('close', () => { held = null; busy = false; dirty = true; });
 $('#shut').onclick = () => { play('click2'); $('#saver').close(); };
 
-let gifSize = 400, gifFps = 20, gifUrl = null, job = 0;
+let gifSize = 400, gifFps = 20, gifUrl = null, gifBlob = null, job = 0;
 const choose = (box, list, get, set) => $(box).append(...list.map(([v, n]) => el('button', { className: 'key small', type: 'button', 'aria-pressed': v === get(), onclick: (e) => { set(v); play('click'); for (const b of $(box).children) b.setAttribute('aria-pressed', b === e.currentTarget); } }, n)));
 choose('#gsizes', [[256, '256 px'], [400, '400 px'], [512, '512 px']], () => gifSize, (v) => { gifSize = v; });
 choose('#gfps', [[10, 'Choppy'], [20, 'Normal'], [25, 'Smooth']], () => gifFps, (v) => { gifFps = v; });
@@ -782,12 +793,12 @@ $('#gmake').onclick = async () => {
     });
     if (!gif || me !== job) return;
     if (gifUrl) URL.revokeObjectURL(gifUrl);
-    gifUrl = URL.createObjectURL(new Blob([gif], { type: 'image/gif' })); $('#gout').src = gifUrl; $('#gout').hidden = false; $('#gdl').hidden = false;
+    gifBlob = new Blob([gif], { type: 'image/gif' }); gifUrl = URL.createObjectURL(gifBlob); $('#gout').src = gifUrl; $('#gout').hidden = false; $('#gdl').hidden = false;
     $('#gmsg').textContent = `Ready: ${count} frames, ${(gif.byteLength / 1048576).toFixed(1)} MB.`; play('save');
   } catch (e) { console.error(e); if (me === job) { play('error'); $('#gmsg').textContent = 'Could not make the GIF. Try a smaller size.'; } }
   finally { w?.terminate(); if (me === job) { busy = false; bar.hidden = true; $('#gmake').disabled = false; dirty = true; } }
 };
-$('#gdl').onclick = () => { el('a', { href: gifUrl, download: `${GILLA ? "gilla" : "monke"}-${S.anim}.gif` }).click(); play('save'); $('#gmsg').textContent = 'Saved to your downloads.'; };
+$('#gdl').onclick = () => give(gifBlob, `${GILLA ? 'gilla' : 'monke'}-${S.anim}.gif`, $('#gmsg'));
 $('#gshut').onclick = () => { job++; play('click2'); $('#gifer').close(); };
 $('#gifer').addEventListener('close', () => { if ($('#gifer').open) return; job++; busy = false; $('#gmake').disabled = false; dirty = true; });
 
@@ -806,6 +817,7 @@ $('#gifer').addEventListener('close', () => { if ($('#gifer').open) return; job+
   for (const [s, id] of Object.entries(S.worn)) if (!g.byId.has(id)) delete S.worn[s];
   if (S.fur && !(GILLA ? [...gilla.SKINS, ...gilla.TAGGERS].map((k) => k[0]) : ['lava', 'ice', 'rock']).includes(S.fur) && !g.byId.has(S.fur)) S.fur = null;
   live = target(); vel = new Array(live.length).fill(0);
+  if (HOMED) $('#dl').textContent = $('#gdl').textContent = 'Save or share';
   $('#undo').disabled = true; muteLabel(); show('colour');
   await apply(); draw(); startAnim(); bump(1.4); $('#load').classList.add('gone');
   requestAnimationFrame(tickFrame);
