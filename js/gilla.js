@@ -81,6 +81,11 @@ export class Gilla extends Gorilla {
     return [this.bodyMat, this.eyeMat];
   }
 
+  finish(o) {
+    o.onBeforeCompile = (s) => { s.uniforms.uEdge = this.u.uEdge; s.fragmentShader = 'uniform float uEdge;\n' + s.fragmentShader.replace('#include <opaque_fragment>', 'float rimE=smoothstep(.62,.85,1.-abs(dot(normalize(normal),normalize(vViewPosition))))*smoothstep(.15,.5,normal.x);outgoingLight+=rimE*uEdge*(.1+.45*max(diffuseColor.r,max(diffuseColor.g,diffuseColor.b)));\n#include <opaque_fragment>'); };
+    o.customProgramCacheKey = () => 'edge';
+  }
+
   setColor(hex) { this.color = new THREE.Color(hex); if (!this.special) this.u.uTint.value.copy(this.color); }
 
   async setFur(kind) {
@@ -102,8 +107,10 @@ export class Gilla extends Gorilla {
 
   setPaint(c) { const t = c ? new THREE.CanvasTexture(c) : blank(); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; this.u.uPaint.value.dispose(); this.u.uPaint.value = t; }
 
+  async wear(slot, id) { const r = await super.wear(slot, id); if (slot === 'face' && this.mood) this.express(this.mood); return r; }
+
   express(o) {
-    const i = this.mesh.morphTargetInfluences; i[0] = Math.min(o.m, 1 - o.s * 0.6); i[1] = o.s; i[2] = o.b;
+    this.mood = o; const i = this.mesh.morphTargetInfluences; i[0] = Math.min(o.m, 1 - o.s * 0.6); i[1] = o.s; i[2] = this.worn.get('face')?.item.vr ? 0 : o.b;
     for (const [s, x] of [['L', 1], ['R', -1]]) this.b['eye.' + s].rotation.set(-o.y * 0.42, o.x * 0.5 - o.c * x * 0.42, 0, 'YXZ');
   }
 }

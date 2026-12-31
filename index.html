@@ -66,7 +66,8 @@
     <div class="body" id="body" role="tabpanel" tabindex="-1"></div>
   </section>
 </main>
-<footer><span class="for-gtag">Fan-made. Not affiliated with or endorsed by Another Axiom.</span><span class="for-gilla">Fan-made and unofficial. Not affiliated with or approved by <a href="https://gillavr.com" target="_blank" rel="noopener">GILLA</a>. GILLA and its monkey &copy; 2026 Content Media LLC. Places from <a href="https://polyhaven.com" target="_blank" rel="noopener">Poly Haven</a> (CC0).</span> Click sounds by <a href="https://kenney.nl/assets/interface-sounds" target="_blank" rel="noopener">Kenney</a> (CC0).</footer>
+<footer><span class="for-gtag">Fan-made. Not affiliated with or endorsed by Another Axiom.</span><span class="for-gilla">Fan-made and unofficial. Not affiliated with or approved by <a href="https://gillavr.com" target="_blank" rel="noopener">GILLA</a>. GILLA and its monkey &copy; 2026 Content Media LLC. Places from <a href="https://polyhaven.com" target="_blank" rel="noopener">Poly Haven</a> (CC0).</span> Click sounds by <a href="https://kenney.nl/assets/interface-sounds" target="_blank" rel="noopener">Kenney</a> (CC0).
+<details><summary>VR model credits</summary><a href="https://sketchfab.com/3d-models/oculus-quest-3-f4b794fc21784cd2a78392af05e0b597" target="_blank" rel="noopener">Oculus Quest 3</a> by AVILOV, <a href="https://sketchfab.com/3d-models/htc-vive-4cee0970fe60444ead77d41fbb052a33" target="_blank" rel="noopener">HTC Vive</a> by Eternal Realm and <a href="https://sketchfab.com/3d-models/htc-vive-controller-9f03e4a80c5a4b31a24bb122f17cb229" target="_blank" rel="noopener">HTC Vive Controller</a> by iShoNz (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>). <a href="https://github.com/ValveSoftware/IndexHardware" target="_blank" rel="noopener">Index hardware models</a> &copy; Valve (<a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener">CC BY-NC-SA 4.0</a>). All were simplified, recoloured and reshaped to fit. Not affiliated with any headset maker.</details></footer>
 <dialog id="library">
   <h2>My characters</h2>
   <form id="newCharacter"><input id="characterName" required maxlength="24" placeholder="Character name" aria-label="Character name"><button class="key go">Save character</button></form>
@@ -119,8 +120,8 @@ import './js/install.js';
 const game = document.documentElement.dataset.game;
 const latest = (list) => Promise.race([Promise.allSettled(list.map((f) => fetch(f, { cache: 'no-cache' }).then((r) => r.arrayBuffer()))), new Promise((ok) => setTimeout(ok, 4000))]);
 if (game !== 'home') {
-  const dir = game === 'gilla' ? 'gilla-local/' : 'assets/', sheets = ['hat', 'face', 'neck', 'body', 'badge', 'back', 'bottom', 'hold', 'poses', 'anims', ...(game === 'gilla' ? ['faces', 'skins'] : ['hands', 'fur'])];
-  await latest(['style.css', ...['app', 'engine', 'poses', 'anims', 'gilla', 'faces', 'makeup', 'shaders', 'gif', 'mark'].map((f) => `js/${f}.js`), dir + 'manifest.json', ...sheets.map((f) => `${dir}thumbs/${f}.webp`)]);
+  const dir = game === 'gilla' ? 'gilla-local/' : 'assets/', sheets = ['hat', 'face', 'vr', 'neck', 'body', 'badge', 'back', 'bottom', 'hold', 'poses', 'anims', ...(game === 'gilla' ? ['faces', 'skins'] : ['hands', 'fur'])];
+  await latest(['style.css', ...['app', 'engine', 'poses', 'anims', 'gilla', 'faces', 'makeup', 'shaders', 'gif', 'mark', 'preview'].map((f) => `js/${f}.js`), dir + 'manifest.json', ...sheets.map((f) => `${dir}thumbs/${f}.webp`)]);
   import('./js/app.js');
 } else {
   const quiet=()=>localStorage.getItem('cc-mute')==='1';

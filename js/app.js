@@ -1,4 +1,4 @@
-import { Gorilla, THREE, makeLights, clonePose, loadTex, REST_POSE } from './engine.js';
+import { Gorilla, THREE, makeLights, clonePose, loadTex, REST_POSE, glow } from './engine.js';
 import * as gtPoses from './poses.js';
 import * as gtAnims from './anims.js';
 import * as gilla from './gilla.js';
@@ -6,6 +6,7 @@ import { MORE_FACES } from './faces.js';
 import { PARTS, KITS, EXTRA_COLOUR, paint } from './makeup.js';
 import { LOOKS, shade } from './shaders.js';
 import { mark as stamp, sign } from './mark.js';
+import { previews } from './preview.js';
 
 const GILLA = document.documentElement.dataset.game === 'gilla';
 const { POSES } = GILLA ? gilla : gtPoses, { ANIMS, sample } = GILLA ? gilla : gtAnims;
@@ -53,7 +54,7 @@ const FIRST_FACES = 19; let allFaces = false;
 const BGS = GILLA ? [['gilla/storeroom', 'Storeroom'], ['gilla/redhall', 'Red hall'], ['gilla/mines', 'Blue mines'], ['gilla/caves', 'Purple caves'], ['gilla/vault', 'Vault'], ['gilla/lockers', 'Lockers'], ['gilla/tunnel', 'Long tunnel'], ['gilla/boiler', 'Boiler room'], ['gilla/metro', 'Platform'], ['gilla/carpark', 'Car park'], ['gilla/yellow', 'Yellow room'], ['gilla/rotten', 'Rotten room'], ['gilla/burnt', 'Burnt room'], ['gilla/night', 'Night camp']] : [['hill', 'Hill'], ['forest', 'Forest'], ['rocks', 'Rocks'], ['cloudhill', 'Cloud hill'], ['mountain', 'Mountain'], ['meadow', 'Meadow'], ['stump', 'Stump'], ['sky', 'Sky'], ['bigsky', 'Big sky'], ['blockclouds', 'Block clouds'], ['blocksky', 'Block sky'], ['galaxy', 'Galaxy']];
 const COLOURS = [['900', 'Red'], ['940', 'Orange'], ['990', 'Yellow'], ['090', 'Green'], ['020', 'Dark green'], ['199', 'Teal'], ['059', 'Sky blue'], ['009', 'Blue'], ['409', 'Purple'], ['919', 'Pink'], ['743', 'Salmon'], ['420', 'Brown'], ['999', 'White'], ['444', 'Grey'], ['000', 'Black']];
 const FILLS = GILLA ? [['#3a4150', '#0b0d12'], ['#b3121d', '#1a0406'], ['#58d043', '#0d2a12'], ['#19b7e6', '#04141f'], ['#a13be0', '#14041f'], ['#ffc21a', '#3a2600'], ['#e9edf2', '#8a92a0'], ['#ffffff', '#ffffff'], ['#000000', '#000000']] : [['#ffc93c', '#ff7a3c'], ['#5ec8ff', '#2f6bff'], ['#8be36b', '#1f7a4d'], ['#ff8fc7', '#8b4dff'], ['#f3f1dc', '#c9bd94'], ['#454b63', '#12141f'], ['#ff5a4d', '#7a1030'], ['#ffffff', '#ffffff'], ['#000000', '#000000']];
-const SLOTS = GILLA ? [['hat', 'Hats', 'hat'], ['face', 'Face', 'face'], ['neck', 'Neck', 'neck'], ['body', 'Suits', 'body'], ['badge', 'Badges', 'badge'], ['back', 'Back', 'back'], ['bottom', 'Bottom', 'bottom'], ['holdR', 'Right hand', 'hold'], ['holdL', 'Left hand', 'hold'], ['tag', 'Name tag', 'tag']] : [['hat', 'Hats', 'hat'], ['face', 'Face', 'face'], ['neck', 'Neck', 'neck'], ['body', 'Shirts', 'body'], ['badge', 'Badges', 'badge'], ['back', 'Back', 'back'], ['bottom', 'Pants', 'bottom'], ['hands', 'Gloves', 'hands'], ['holdR', 'Right hand', 'hold'], ['holdL', 'Left hand', 'hold'], ['chest', 'Big gear', 'hold']];
+const SLOTS = GILLA ? [['hat', 'Hats', 'hat'], ['face', 'Face', 'face'], ['vr', 'VR', 'vr'], ['neck', 'Neck', 'neck'], ['body', 'Suits', 'body'], ['badge', 'Badges', 'badge'], ['back', 'Back', 'back'], ['bottom', 'Bottom', 'bottom'], ['holdR', 'Right hand', 'hold'], ['holdL', 'Left hand', 'hold'], ['tag', 'Name tag', 'tag']] : [['hat', 'Hats', 'hat'], ['face', 'Face', 'face'], ['vr', 'VR', 'vr'], ['neck', 'Neck', 'neck'], ['body', 'Shirts', 'body'], ['badge', 'Badges', 'badge'], ['back', 'Back', 'back'], ['bottom', 'Pants', 'bottom'], ['hands', 'Gloves', 'hands'], ['holdR', 'Right hand', 'hold'], ['holdL', 'Left hand', 'hold'], ['chest', 'Big gear', 'hold']];
 const RANKS = [['owner', 'OWNER', '#ff1c3c', '#ffb3bd', 0.5], ['mod', 'MODERATOR', '#00f59b', '#b4ffe2'], ['creator', 'CONTENT CREATOR', '#ff2bbd', '#ffb8ea'], ['vip', 'VIP', '#ffc61a', '#fff4cc', 0, 0.5], ['og', 'OG', '#ff8a1c', '#ffddb0', 0, 0.5]];
 const TABS = [['colour', 'Colour'], ['face', 'Face'], ['wear', 'Wear'], ['pose', 'Pose'], ['animate', 'Animate'], ['shaders', 'Shaders'], ['scene', 'Scene']];
 
@@ -117,6 +118,7 @@ function placeCamera(c) {
 }
 
 const images = new Map();
+const picture = async (url) => { const im = new Image(); im.src = url; await im.decode(); return im; };
 function image(url) {
   if (!images.has(url)) {
     const im = new Image(); im.decoding = 'async';
@@ -276,11 +278,14 @@ const playing = () => (tab !== 'pose' && animOf(S.anim)) || null;
 const moment = (a, p) => { const m = sample(a, p, S.pose, S.cam); return { v: [...flat(m.pose), ...camList(m.cam)], sq: m.sq }; };
 function startAnim() { phase = 0; mix = 0; from = live && live.slice(); dirty = true; }
 function fxFrame(p) { if (GILLA) { const a = playing(); g.express(a?.face ? a.face(p, S.mo) : S.mo); } if (fxSprite) fxSprite.material.map.offset.x = (playing() ? Math.floor(p * 6) % 3 : 1) / 3; }
-let prev = 0;
+let prev = 0, lampAt = 0;
 function tickFrame(now) {
   requestAnimationFrame(tickFrame);
   const dt = Math.min(0.033, (now - prev) / 1000 || 0.016); prev = now;
-  if (!live || busy) return;
+  if (!live || busy) { glow.hold ??= glow.value; return; }
+  glow.hold = still.matches ? 0 : null;
+  const lamp = !still.matches && ['holdL', 'holdR'].some((s) => g.byId.get(S.worn[s])?.id === 'VRPSVRPad');
+  if (lamp && now - lampAt > 48) { lampAt = now; dirty = true; }
   const an = playing();
   if (an) {
     phase = (phase + dt * S.speed / an.dur) % 1; mix = Math.min(1, mix + dt / 0.3);
@@ -414,6 +419,14 @@ async function wear(slot, id) {
   try { await g.wear(slot, id); redress(); if (slot.startsWith('hold')) tweakHold(slot.slice(-1)); if (slot === 'body') drape(); bump(id ? 1 : -0.6); } catch { delete S.worn[slot]; refresh(); fail(); }
 }
 
+const inHands = (id) => S.worn.holdL === id && S.worn.holdR === id;
+async function pair(id) {
+  mark(); const on = !inHands(id);
+  for (const k of 'LR') { if (on) S.worn['hold' + k] = id; else delete S.worn['hold' + k]; S.tweak[k] = {}; }
+  play(on ? pick(['equip', 'equip2']) : 'remove'); persist(); refresh();
+  try { await Promise.all(['L', 'R'].map(async (k) => { await g.wear('hold' + k, on ? id : null); tweakHold(k); })); redress(); bump(on ? 1 : -0.6); } catch { delete S.worn.holdL; delete S.worn.holdR; refresh(); fail(); }
+}
+
 let tab = 'colour', sub = 'hat', query = '', marks = [];
 const thumbIndex = {};
 const live2 = (n, f) => { marks.push([n, f]); n.setAttribute('aria-pressed', !!f()); return n; };
@@ -426,6 +439,9 @@ function slider(label, min, max, step, get, set, fmt = (v) => Math.round(v)) {
   inp.value = get(); hooks.push(() => { inp.value = get(); out.textContent = fmt(get()); });
   return el('label', { className: 'sl' }, label, inp, out);
 }
+let look3 = null;
+const live3 = (job, first) => (look3 ? look3(job, first) : first || el('i'));
+const onMe = (i, slot, id = i.id) => live3(slot === 'both' ? { kind: 'both', id } : { kind: 'wear', slot, id }, sprite(i.vr ? 'vr' : i.slot, id));
 function sprite(slot, id, cols = 14) {
   const { i, rows } = thumbIndex[slot + id];
   return el('i', { style: `background-image:url(${THUMBS}${slot}.webp);background-size:${cols * 100}% ${rows * 100}%;background-position:${i % cols / (cols - 1) * 100}% ${rows > 1 ? Math.floor(i / cols) / (rows - 1) * 100 : 0}%` });
@@ -483,9 +499,9 @@ const PANELS = {
       el('h3', {}, 'Colour code'), el('div', { className: 'mixer' }, el('div', { className: 'lanes' }, ...lanes), el('div', { className: 'code' }, sw, box)),
       el('h3', {}, 'Quick colours'), el('div', { className: 'grid', style: '--w:72px' }, ...COLOURS.map(([c, n]) => tile(el('span', { className: 'dot', style: `background:${hex(c)}` }), n, () => !fixedFur() && S.code === c, () => setCode(c)))),
       el('h3', {}, 'Special fur'), el('div', { className: 'grid' },
-        ...[['lava', 'Lava', 'lavasmall', '#fff'], ['rock', 'Rock', 'dirtstones', '#ff2114']].map(([k, n, t, c]) => tile(el('i', { style: `background:url(assets/tex/${t}.png) 0 0/45% repeat ${c};background-blend-mode:multiply;image-rendering:pixelated;border-radius:5px` }), n, () => S.fur === k, () => skin(k))),
-        ...GILLA ? gilla.SKINS.map(([k, n], i) => tile(strip('skins', i, gilla.SKINS.length), n, () => S.fur === k, () => skin(k))) : [['ice', 'Ice', 'iceberg1']].map(([k, n, t]) => tile(el('img', { src: `assets/tex/${t}.png`, className: 'px', alt: '' }), n, () => S.fur === k, () => skin(k))),
-        ...g.man.items.filter((i) => i.slot === 'fur').map((i) => tile(sprite('fur', i.id), i.name, () => S.fur === i.id, () => skin(i.id)))),
+        ...[['lava', 'Lava', 'lavasmall', '#fff'], ['rock', 'Rock', 'dirtstones', '#ff2114']].map(([k, n, t, c]) => tile(live3({ kind: 'fur', fur: k }, el('i', { style: `background:url(assets/tex/${t}.png) 0 0/45% repeat ${c};background-blend-mode:multiply;image-rendering:pixelated;border-radius:5px` })), n, () => S.fur === k, () => skin(k))),
+        ...GILLA ? gilla.SKINS.map(([k, n], i) => tile(live3({ kind: 'fur', fur: k }, strip('skins', i, gilla.SKINS.length)), n, () => S.fur === k, () => skin(k))) : [['ice', 'Ice', 'iceberg1']].map(([k, n, t]) => tile(live3({ kind: 'fur', fur: k }, el('img', { src: `assets/tex/${t}.png`, className: 'px', alt: '' })), n, () => S.fur === k, () => skin(k))),
+        ...g.man.items.filter((i) => i.slot === 'fur').map((i) => tile(live3({ kind: 'fur', fur: i.id }, sprite('fur', i.id)), i.name, () => S.fur === i.id, () => skin(i.id)))),
     ];
   },
   face() {
@@ -495,16 +511,16 @@ const PANELS = {
       const custom = el('input', { type: 'color', value: last(), 'aria-label': `${p.name} colour`, oninput: () => { mark('mk' + p.id); S.makeup[p.id] = [S.makeup[p.id]?.[0] || p.kinds[0][0], custom.value]; refresh(); putFace().catch(fail); } });
       hooks.push(() => { custom.value = last(); });
       const wear = (k, c) => { mark(); if (k) S.makeup[p.id] = [k, c]; else delete S.makeup[p.id]; doll(k ? pick(['equip', 'equip2']) : 'remove'); };
-      return [el('h3', {}, p.name), el('div', { className: 'sub' }, live2(el('button', { type: 'button', onclick: () => { if (S.makeup[p.id]) wear(null); else play('click'); } }, 'None'), () => !S.makeup[p.id]),
-        ...p.kinds.map(([k, n]) => live2(el('button', { type: 'button', onclick: () => wear(k, p.id === 'extra' ? EXTRA_COLOUR[k] : last()) }, n), () => S.makeup[p.id]?.[0] === k))),
+      return [el('h3', {}, p.name), el('div', { className: 'grid' }, tile(live3({ kind: 'face', set: { get makeup() { const m = { ...S.makeup }; delete m[p.id]; return m; } } }), 'None', () => !S.makeup[p.id], () => { if (S.makeup[p.id]) wear(null); else play('click'); }),
+        ...p.kinds.map(([k, n]) => tile(live3({ kind: 'face', set: { get makeup() { return { ...S.makeup, [p.id]: [k, p.id === 'extra' ? S.makeup.extra?.[0] === k ? last() : EXTRA_COLOUR[k] : last()] }; } } }), n, () => S.makeup[p.id]?.[0] === k, () => wear(k, p.id === 'extra' ? EXTRA_COLOUR[k] : last())))),
       el('div', { className: 'pots' }, ...p.colours.map((c) => live2(el('button', { type: 'button', className: 'pot', style: `--c:${c}`, 'aria-label': `${p.name} colour ${c}`, onclick: () => wear(S.makeup[p.id]?.[0] || p.kinds[0][0], c) }), () => S.makeup[p.id]?.[1] === c)), custom)];
     };
     const mo = (label, k, min) => slider(label, min, 1, 0.05, () => S.mo[k], (v) => { S.mo[k] = v; S.face = 'custom'; refresh(); }, (v) => Math.round(v * 100));
     const more = el('button', { type: 'button', className: 'key small', onclick: () => { allFaces = !allFaces; play('click'); refresh(); } });
     const name = () => { more.textContent = allFaces ? 'Show fewer faces' : `Show all ${FACES.length} faces`; }; hooks.push(name); name();
     const top = GILLA ? [
-      el('h3', {}, 'Face'), el('div', { className: 'grid' }, ...FACES.map(([f, n, m], i) => tile(strip('faces', i, FACES.length), n, () => S.face === f, () => { mark(); S.face = f; S.mo = { ...m }; play('click'); dirty = true; bump(0.7); refresh(); }))),
-      el('h3', {}, 'Eyes'), el('div', { className: 'sub' }, ...[[null, 'Match fur'], ...gilla.EYES].map(([e, n]) => live2(el('button', { type: 'button', onclick: () => { mark(); S.eye = e; play('click'); refresh(); putFace().catch(fail); } }, n), () => S.eye === e))),
+      el('h3', {}, 'Face'), el('div', { className: 'grid' }, ...FACES.map(([f, n, m], i) => tile(live3({ kind: 'face', set: { mo: m } }, strip('faces', i, FACES.length)), n, () => S.face === f, () => { mark(); S.face = f; S.mo = { ...m }; play('click'); dirty = true; bump(0.7); refresh(); }))),
+      el('h3', {}, 'Eyes'), el('div', { className: 'grid' }, ...[[null, 'Match fur'], ...gilla.EYES].map(([e, n]) => tile(live3({ kind: 'face', set: { eye: e, mo: gilla.faceMo('normal') } }), n, () => S.eye === e, () => { mark(); S.eye = e; play('click'); refresh(); putFace().catch(fail); }))),
       el('h3', {}, 'Make your own face'), mo('Open mouth', 'm', 0), mo('Scream', 's', 0), mo('Bulge eyes', 'b', 0), mo('Look sideways', 'x', -1), mo('Look up / down', 'y', -1), mo('Cross eyes', 'c', -1),
     ] : [
       el('h3', {}, 'Face'), el('div', { className: 'grid' }, ...FACES.map(([f, n], i) => {
@@ -518,7 +534,7 @@ const PANELS = {
     if (!GILLA) { hooks.push(askShots); watchShots(FACES.map(([f]) => faceShot(f))); }
     return [...top,
       el('h3', {}, 'Mood mark'), el('div', { className: 'row' }, ...[[null, 'None'], ...(GILLA ? [['anger', 'Angry']] : [['vein', 'Angry'], ['anger', 'Shouting']]), ['puzzled', 'Puzzled']].map(([f, n]) => live2(key(n, () => { mark(); S.fx = f; play('click'); refresh(); setFx(f).catch(fail); }), () => S.fx === f))),
-      el('h3', {}, 'Makeup'), el('div', { className: 'row' }, ...KITS.map(([n, k]) => key(n, () => { mark(); S.makeup = copy(k); doll('equip2'); bump(0.6); }, 'small')), key('Wash off', () => { if (!Object.keys(S.makeup).length) return play('error'); mark(); S.makeup = {}; doll('remove'); }, 'small')),
+      el('h3', {}, 'Makeup'), el('div', { className: 'grid' }, ...KITS.map(([n, k]) => tile(live3({ kind: 'face', set: { makeup: k } }), n, () => JSON.stringify(S.makeup) === JSON.stringify(k), () => { mark(); S.makeup = copy(k); doll('equip2'); bump(0.6); }))), el('div', { className: 'row', style: 'margin-top:12px' }, key('Wash off', () => { if (!Object.keys(S.makeup).length) return play('error'); mark(); S.makeup = {}; doll('remove'); }, 'small')),
       ...PARTS.flatMap(part),
     ];
   },
@@ -530,9 +546,15 @@ const PANELS = {
       marks = marks.filter(([n]) => !list.contains(n));
       const words = query.toLowerCase().split(/\s+/).filter(Boolean);
       const hits = g.man.items.filter((i) => i.slot !== 'fur' && (words.length ? words.every((w) => i.name.toLowerCase().includes(w)) : i.slot === SLOTS.find((s) => s[0] === sub)[2] && (i.slot !== 'hold' || !!i.chest === (sub === 'chest'))));
+      if (sub === 'vr' && !words.length) {
+        const all = g.man.items.filter((i) => i.vr);
+        list.replaceChildren(el('h3', {}, 'Headsets'), ...all.filter((i) => i.slot === 'face').map((i) => tile(onMe(i, 'face'), i.name, () => S.worn.face === i.id, () => wear('face', i.id))),
+          el('h3', {}, 'Controllers, both hands'), ...all.filter((i) => i.slot === 'hold').map((i) => tile(onMe(i, 'both'), i.name, () => inHands(i.id), () => pair(i.id))));
+        return;
+      }
       list.replaceChildren(...hits.map((i) => {
         const slot = i.slot === 'hold' ? (i.chest ? 'chest' : holdSide() ? sub : 'holdR') : i.slot;
-        return tile(sprite(i.slot, i.id), i.name, () => S.worn[slot] === i.id, () => { if (sub !== slot) { sub = slot; refresh(); } wear(slot, i.id); });
+        return tile(onMe(i, slot), i.name, () => S.worn[slot] === i.id, () => { if (sub !== slot) { sub = slot; refresh(); } wear(slot, i.id); });
       }));
       if (!hits.length) list.append(el('p', { className: 'empty' }, 'Nothing matches. Try a shorter word.'));
     };
@@ -545,7 +567,7 @@ const PANELS = {
         el('div', { className: 'row' }, live2(key('Flip', () => { mark(); S.tweak[s].flip = !S.tweak[s].flip; play('click2'); tweakHold(s); refresh(); }, 'small'), () => S.tweak[s].flip))));
     };
     const tabs = el('div', { className: 'sub' }, ...SLOTS.map(([s, n]) => live2(el('button', { type: 'button', onclick: () => { sub = s; query = ''; find.value = ''; play('tab', 0.35); fill(); refresh(); $('#body').scrollTop = 0; } }, n), () => sub === s)));
-    hooks.push(() => SLOTS.forEach(([s], i) => tabs.children[i].classList.toggle('has', s === 'tag' ? !!(S.tag || rankOn()) : !!S.worn[s])), twist);
+    hooks.push(() => SLOTS.forEach(([s], i) => tabs.children[i].classList.toggle('has', s === 'tag' ? !!(S.tag || rankOn()) : s === 'vr' ? Object.values(S.worn).some((id) => g.byId.get(id)?.vr) : !!S.worn[s])), twist);
     const find = el('input', { type: 'search', placeholder: 'Search all cosmetics', 'aria-label': 'Search all cosmetics', value: query, oninput: () => { query = find.value; fill(); } });
     const off = key('Take all off', () => { if (!Object.keys(S.worn).length) return play('error'); mark(); S.worn = {}; play('remove'); refresh(); apply(); bump(-0.8); }, 'small');
     fill(); hooks.at(-2)(); twist();
@@ -553,7 +575,7 @@ const PANELS = {
   },
   pose() {
     const rows = Math.ceil(POSES.length / 4), card = (p) => { const i = POSES.indexOf(p); return tile(
-      el('i', { style: `background-image:url(${THUMBS}poses.webp);background-size:400% ${rows * 100}%;background-position:${i % 4 / 3 * 100}% ${Math.floor(i / 4) / (rows - 1) * 100}%` }),
+      live3({ kind: 'pose', pose: p }, el('i', { style: `background-image:url(${THUMBS}poses.webp);background-size:400% ${rows * 100}%;background-position:${i % 4 / 3 * 100}% ${Math.floor(i / 4) / (rows - 1) * 100}%` })),
       p.name, () => S.poseId === p.id, () => { mark(); S.poseId = p.id; S.pose = poseOf(p.id); S.cam = { ...p.cam }; if (animOf(S.anim)?.full) S.anim = null; play('whoosh', 0.4); bump(0.6); refresh(); }); };
     const hand = (s, n) => [el('h3', {}, n),
       slider('Point finger', 0, 1, 0.05, () => S.pose[s].i, (v) => { S.pose[s].i = v; }, (v) => Math.round(v * 100)),
@@ -578,7 +600,7 @@ const PANELS = {
       if (a?.full) S.cam = { ...POSES.find((p) => p.id === a.pose).cam }; else if (old?.full) S.cam = { ...(POSES.find((p) => p.id === S.poseId) || POSES[0]).cam };
       startAnim(); refresh();
     };
-    const card = (a) => tile(el('i', { className: 'reel', style: `background-image:url(${THUMBS}anims.webp);--row:${ANIMS.indexOf(a) / (ANIMS.length - 1) * 100}%;--dur:${a.dur}s;--rows:${ANIMS.length}` }), a.name, () => S.anim === a.id, () => go(S.anim === a.id ? null : a.id));
+    const card = (a) => tile(live3({ kind: 'anim', anim: a }, el('i', { className: 'reel', style: `background-image:url(${THUMBS}anims.webp);--row:${ANIMS.indexOf(a) / (ANIMS.length - 1) * 100}%;--dur:${a.dur}s;--rows:${ANIMS.length}` })), a.name, () => S.anim === a.id, () => go(S.anim === a.id ? null : a.id));
     return [
       el('div', { className: 'row', style: 'margin-bottom:18px' }, key('Save GIF', openGif, 'go'), live2(key('Stop', () => go(null)), () => !S.anim)),
       slider('Speed', 0.4, 2, 0.1, () => S.speed, (v) => { S.speed = v; }, (v) => v.toFixed(1) + 'x'),
@@ -606,8 +628,8 @@ const PANELS = {
     const colour = (k, n) => { const c = el('input', { type: 'color', value: S.bg[k], oninput: () => { mark('c' + k); S.bg.type = 'fill'; S.bg[k] = c.value; dirty = true; refresh(); } }); hooks.push(() => { c.value = S.bg[k]; }); return el('label', { className: 'c' }, c, n); };
     return [
       el('h3', {}, 'Your own background'), el('div', { className: 'row' }, key('Upload image', () => { play('open'); $('#file').click(); }, 'go'), upload && live2(key('Use my upload', () => set({ type: 'upload' })), () => S.bg.type === 'upload')),
-      el('h3', {}, 'Places'), el('div', { className: 'grid' }, ...BGS.map(([b, n]) => tile(el('img', { src: `bg/${b}_t.webp`, alt: '', loading: 'lazy' }), n, () => S.bg.type === 'img' && S.bg.id === b, () => set({ type: 'img', id: b, zoom: 1, x: 0.5, y: 0.5 })))),
-      el('h3', {}, 'Plain colours'), el('div', { className: 'grid', style: '--w:64px' }, ...FILLS.map(([a, b]) => live2(el('button', { className: 'tile', type: 'button', 'aria-label': `Colour ${a} to ${b}`, onclick: () => set({ type: 'fill', a, b }) }, el('span', { className: 'dot', style: `background:linear-gradient(${a},${b})` })), () => S.bg.type === 'fill' && S.bg.a === a && S.bg.b === b))),
+      el('h3', {}, 'Places'), el('div', { className: 'grid' }, ...BGS.map(([b, n]) => tile(live3({ kind: 'scene', image: () => picture(`bg/${b}_t.webp`) }, el('img', { src: `bg/${b}_t.webp`, alt: '', loading: 'lazy' })), n, () => S.bg.type === 'img' && S.bg.id === b, () => set({ type: 'img', id: b, zoom: 1, x: 0.5, y: 0.5 })))),
+      el('h3', {}, 'Plain colours'), el('div', { className: 'grid', style: '--w:64px' }, ...FILLS.map(([a, b]) => live2(el('button', { className: 'tile', type: 'button', 'aria-label': `Colour ${a} to ${b}`, onclick: () => set({ type: 'fill', a, b }) }, live3({ kind: 'scene', image: async () => ({ a, b }) }, el('span', { className: 'dot', style: `background:linear-gradient(${a},${b})` }))), () => S.bg.type === 'fill' && S.bg.a === a && S.bg.b === b))),
       el('div', { className: 'row', style: 'margin-top:14px' }, colour('a', 'Top'), colour('b', 'Bottom'), live2(key('See-through', () => set({ type: 'none' })), () => S.bg.type === 'none')),
       el('h3', {}, 'Adjust'),
       slider('Blur', 0, 30, 1, () => S.bg.blur, (v) => { S.bg.blur = v; }), slider('Zoom', 1, 3, 0.05, () => S.bg.zoom, (v) => { S.bg.zoom = v; }, (v) => v.toFixed(1)),
@@ -777,9 +799,9 @@ $('#gmake').onclick = async () => {
   let w;
   try {
     const c = el('canvas'); c.width = c.height = n; const x = c.getContext('2d', { willReadFrequently: true }), frames = [];
-    squash = squashV = 0; vel.fill(0);
+    squash = squashV = 0; vel.fill(0); const tint = glow.value, laps = a.dur / S.speed >= 4 ? 1 : 0;
     for (let i = 0; i < count; i++) {
-      const p = i / count, m = moment(a, p); live = m.v; extra = m.sq;
+      const p = i / count; glow.hold = laps ? (tint + p) % 1 : (tint + 1 + 0.13 * Math.sin(p * Math.PI * 2)) % 1; const m = moment(a, p); live = m.v; extra = m.sq;
       const cut = N(); g.applyPose(unflat(live.slice(0, cut))); g.root.scale.set(1 - extra * 0.5, 1 + extra, 1 - extra * 0.5); fxFrame(p); placeCamera(roomy(live.slice(cut))); g.root.updateMatrixWorld(true); placePlate(p);
       compose(x, n, p, lookOf(), clear, clear); const d = x.getImageData(0, 0, n, n).data; stamp(d, n, 1.2, 3); frames.push(d.buffer); bar.value = (i + 1) / count * 0.5;
       if (i % 3 === 2) await new Promise((r) => setTimeout(r));
@@ -812,10 +834,11 @@ $('#gifer').addEventListener('close', () => { if ($('#gifer').open) return; job+
   }
   scene.add(g.root); lights = makeLights(scene);
   const bySlot = {};
-  for (const i of g.man.items) (bySlot[i.slot] ||= []).push(i.id);
+  for (const i of g.man.items) (bySlot[i.vr ? 'vr' : i.slot] ||= []).push(i.id);
   for (const [s, ids] of Object.entries(bySlot)) ids.forEach((id, i) => { thumbIndex[s + id] = { i, rows: Math.ceil(ids.length / 14) }; });
   for (const [s, id] of Object.entries(S.worn)) if (!g.byId.has(id)) delete S.worn[s];
   if (S.fur && !(GILLA ? [...gilla.SKINS, ...gilla.TAGGERS].map((k) => k[0]) : ['lava', 'ice', 'rock']).includes(S.fur) && !g.byId.has(S.fur)) S.fur = null;
+  look3 = previews({ twin: GILLA ? new gilla.Gilla() : new Gorilla(), main: g, gl, idle: () => live && !busy && !dressing, state: () => S, hex, paint: GILLA ? gilla.paint : paint, sample, poses: POSES, GILLA });
   live = target(); vel = new Array(live.length).fill(0);
   if (HOMED) $('#dl').textContent = $('#gdl').textContent = 'Save or share';
   $('#undo').disabled = true; muteLabel(); show('colour');

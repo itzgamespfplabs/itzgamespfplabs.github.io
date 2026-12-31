@@ -38,6 +38,20 @@ export function skinTex(kind, repeat) {
   return zoomed.get(k);
 }
 
+export const glow = { value: 0, hold: null };
+const STOPS = [[0, .16, .85], [.42, .02, .8], [.85, .02, .06], [.9, .22, .01], [.75, .6, .02], [.04, .6, .08], [0, .5, .62]];
+function shine(o) {
+  const before = o.onBeforeCompile, key = o.customProgramCacheKey();
+  o.onBeforeCompile = (s, r) => {
+    before.call(o, s, r); s.uniforms.uGlow = glow;
+    s.vertexShader = 'uniform float uGlow;varying float vGlow;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvGlow=uGlow+normal.y*.11+(determinant(mat3(modelMatrix))<0.?.29:0.);');
+    s.fragmentShader = `varying float vGlow;\nvec3 glowAt(float t){vec3 c[${STOPS.length}];${STOPS.map((c, i) => `c[${i}]=vec3(${c.map((v) => v.toFixed(3)).join(',')});`).join('')}float f=fract(t)*${STOPS.length}.;int i=int(f);int j=i+1;if(j>=${STOPS.length})j=0;return mix(c[i],c[j],smoothstep(0.,1.,fract(f)));}\n` + s.fragmentShader
+      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb=glowAt(vGlow);')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance+=diffuseColor.rgb*.3;');
+  };
+  o.customProgramCacheKey = () => key + 'glow';
+}
+
 export const REST_POSE = {
   torso: [0, 0, 0], head: [0, 0, 0], y: 0,
   L: { t: [0.27, -0.38, 0.03], h: [0, 0, 0], p: [0.4, 0, -1], f: 0.1, i: 0.1, th: 0 },
@@ -222,12 +236,15 @@ export class Gorilla {
   async material(i) {
     if (!this.mats.has(i)) this.mats.set(i, (async () => {
       const m = this.man.mats[i];
-      const o = new (m.metal ? THREE.MeshPhongMaterial : THREE.MeshLambertMaterial)({ side: m.cull ? THREE.FrontSide : THREE.DoubleSide });
+      const o = new (m.metal || m.gloss ? THREE.MeshPhongMaterial : THREE.MeshLambertMaterial)({ side: m.cull ? THREE.FrontSide : THREE.DoubleSide });
       o.shadowSide = THREE.DoubleSide;
       o.color.setRGB(...m.c);
       if (m.t) o.map = await loadTex(base + this.dir + `tex/${m.t}.webp`);
       if (this.dir !== 'assets/' && o.map) { o.map.magFilter = THREE.LinearFilter; o.map.needsUpdate = true; }
       if (m.metal) { o.specular.set(0xb8a070); o.shininess = 45; o.color.multiplyScalar(1.25); }
+      if (m.gloss) { o.specular.set(0x34383f); o.shininess = 34; }
+      if (m.vr) this.finish?.(o);
+      if (m.glow) shine(o);
       if (Array.isArray(m.e)) o.emissive.setRGB(...m.e);
       else if (m.e) { o.emissiveMap = await loadTex(base + `assets/tex/${m.e}.webp`); o.emissive.set(0xffffff); }
       if (m.mode === 'cutout') o.alphaTest = 0.5;
@@ -254,6 +271,7 @@ export class Gorilla {
         o = new THREE.SkinnedMesh(geo, mats[n]);
         o.bind(this.skeleton, new THREE.Matrix4());
       } else o = new THREE.Mesh(geo, mats[n]);
+      if (this.man.mats[p.m].glow) o.onBeforeRender = () => { glow.value = glow.hold ?? performance.now() / 9000 % 1; };
       o.frustumCulled = false;
       o.castShadow = this.man.mats[p.m].mode !== 'blend';
       o.receiveShadow = true;
@@ -273,6 +291,7 @@ export class Gorilla {
     if (!item) { this.applyPose(this.pose); return null; }
     const group = new THREE.Group();
     group.add(...objs);
+    if (item.mirror && slot === 'holdR') objs.forEach((o) => { o.scale.x = -1; });
     if (item.space === 'hand') (this.grip[slot === 'holdL' ? 'L' : 'R']).add(group);
     else if (item.space === 'head' || item.space === 'torso') {
       const bn = this.b[item.space], h = this.rest[item.space].h;

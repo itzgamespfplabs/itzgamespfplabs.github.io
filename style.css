@@ -161,3 +161,9 @@ a.key{display:inline-flex;align-items:center;text-decoration:none}
 #guide ol{text-align:left;margin:0 0 14px;padding-left:22px;font-size:16px}#guide li{margin:0 0 10px}
 #guide[data-on=mac] .for-phone,#guide[data-on=phone] .for-mac{display:none}
 @media(display-mode:standalone){body{padding:0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}}
+.grid h3{grid-column:1/-1;margin:6px 0 0}
+footer details{margin-top:6px}footer summary{cursor:pointer}
+.pv{position:relative;display:block;width:100%;aspect-ratio:1;overflow:hidden;border-radius:5px}.pv>*{position:absolute!important;inset:0;width:100%!important;height:100%!important}.pv>canvas{display:none}
+.pv.on>canvas{display:block;aspect-ratio:auto}.pv.on>:first-child{display:none}
+.pv.film.on>canvas{width:1000%!important;right:auto;animation:film 1s steps(10) infinite}
+@keyframes film{to{transform:translateX(-100%)}}
