@@ -1,9 +1,12 @@
 import { cleanName, cleanChat, tidy, isBad, isStaff } from './names.js';
 import { partsAt, weigh, waterY, SINK } from './tide.js';
+import { RULES, course } from './course.js';
+import { Game, HOOPS } from './ball.js';
+import { Film, FILM } from './film.js';
 export const MAX = 10, TICK = 80, NEAR = 1.15;
 export const KINDS = ['classic', 'bomb', 'lava', 'hide', 'prop'], LAVA = { wait: 7000, under: 3, speed: .1, more: .0022, touch: .3, over: 7000, gap: 2, hold: 15000, rise: 12, rest: 5 }, SHOW = 7400, ZERO = 45000, SIZES = [.45, 1, 1.9], DISCO = 40000, SLOW = { ms: 10000, rate: .4 }, HIDE = { space: 2.5, count: 20000, time: 150000, over: 8000 }, BOMB = { drop: 2400, most: 30000, step: 2500, least: 15000, stun: 650, safe: 1600, boom: 3600, over: 7500, spare: 8000 };
 export const HORROR = { space: 2.5, count: 12000, time: 100000, over: 8000 }, UFO = { lift: 3000, moon: 8000, back: 134000, lap: 42000, alive: 13, hearts: 3, down: 5000, mag: 12, spare: 36, most: 120, load: 1500, kill: 10, boss: 30, wave: 12, spark: 5000 };
-export const EVENTS = { meteor: { warn: 5000, ms: 40000 }, tornado: { warn: 6000, ms: 86000, full: true }, fireworks: { warn: 4000, ms: 44000 }, tsunami: { warn: 8000, ms: 112000, full: true }, giant: { warn: 2500, ms: 50000 }, ufo: { warn: 5000, ms: 139000, full: true }, horror: { warn: 0, ms: 9e6, full: true }, boss: { warn: 5000, ms: 130000, full: true } };
+export const EVENTS = { meteor: { warn: 5000, ms: 40000 }, tornado: { warn: 6000, ms: 86000, full: true }, fireworks: { warn: 4000, ms: 44000 }, tsunami: { warn: 8000, ms: 112000, full: true }, giant: { warn: 2500, ms: 50000 }, ufo: { warn: 5000, ms: 139000, full: true }, horror: { warn: 0, ms: 9e6, full: true }, boss: { warn: 5000, ms: 130000, full: true }, kart: { warn: 5000, ms: 215000, full: true }, ski: { warn: 5000, ms: 155000, full: true }, hoops: { warn: 5000, ms: HOOPS.go + HOOPS.time + HOOPS.extra + 20000, full: true }, theater: { warn: 3000, ms: FILM.last, full: true } };
 export const wavesOf = (n) => n < 4 ? 3 : n < 7 ? 4 : 5;
 export const packOf = (wave, n) => 2 + wave + Math.round(n * (.9 + .45 * wave));
 export const huntOf = (mode) => mode === 'horror' ? HORROR : HIDE;
@@ -79,12 +82,14 @@ export class Room {
     if (this.event) this.stop(); this.tided = false; this.load = {}; this.strainAt = 0; const on = [...this.players.values()].filter((p) => p.s), c = on.length ? [0, 2].map((i) => on.reduce((a, p) => a + p.s[i], 0) / on.length) : [0, 0], far = Math.hypot(...c), k = far > 24 ? 24 / far : 1;
     this.event = { kind, by, at: t + e.warn, end: t + e.warn + e.ms, seed: Math.floor(Math.random() * 1e9), c: c.map((v) => Math.round(v * k * 10) / 10) }; this.boss = this.raid = null; if (kind === 'ufo') { const of = wavesOf(this.size); this.event.back = UFO.moon + of * UFO.lap; this.event.end = this.event.at + this.event.back + 5000; this.raid = { of, queue: [], drip: 0, wave: 0, list: [], n: 0, total: 0, next: this.event.at + UFO.moon + 3500, told: 0 }; for (const p of this.players.values()) { p.hearts = UFO.hearts; p.down = 0; p.mag = UFO.mag; p.spare = UFO.spare; p.loadAt = p.dryAt = 0; } }
     if (kind === 'tsunami') { const low = on.map((p) => p.s[1]); Object.assign(this.event, { base: Math.round(Math.max(-10, Math.min(20, low.length ? Math.min(...low) : 0)) * 10) / 10, dir: Math.round(Math.random() * 628) / 100, rafts: 5 + Math.ceil(this.size / 2) }); }
+    this.run = null; if (RULES[kind]) { const grid = [...this.players.keys()].sort(() => Math.random() - .5); Object.assign(this.event, { go: this.event.at + RULES[kind].go, grid }); this.run = { marks: new Map(), first: 0, done: 0 }; }
+    this.film = kind === 'theater' ? new Film(this, by) : null; this.hoops = null; if (kind === 'hoops') { this.event.go = this.event.at + HOOPS.go; this.hoops = new Game(this, this.event.go); }
     if (kind === 'giant') me.size = 9; if (kind === 'horror') { me.size = 1.5; this.seeker = by; }
     if (kind === 'boss') { const hp = 10 + 14 * this.size; this.boss = { x: this.event.c[0], z: this.event.c[1], yaw: 0, hp, max: hp, act: 'drop', at: this.event.at, next: this.event.at + 5500, tx: 0, tz: 0, dir: 1, balls: [], told: 0 }; }
     this.cast({ t: 'event', ...this.event }); if (e.full) { this.mode = this.modeFor(); this.round(); } else this.roster(); return '';
   }
   stop() {
-    const e = this.event; if (!e) return; this.event = this.boss = this.raid = null; const p = this.players.get(e.by); if (p && (e.kind === 'giant' || e.kind === 'horror')) p.size = 1; if (e.kind === 'horror') this.seeker = 0;
+    const e = this.event; if (!e) return; this.event = this.boss = this.raid = this.run = this.hoops = this.film = null; const p = this.players.get(e.by); if (p && (e.kind === 'giant' || e.kind === 'horror')) p.size = 1; if (e.kind === 'horror') this.seeker = 0;
     this.cast({ t: 'event', kind: e.kind, off: true }); const m = this.modeFor(); if (m !== this.mode) { this.mode = m; this.round(); } else this.roster();
   }
   invade(t) {
@@ -109,6 +114,15 @@ export class Room {
   give(p, n) { p.mag ??= UFO.mag; p.spare = Math.min(UFO.most, (p.spare ?? UFO.spare) + n); p.dryAt = 0; if (!p.mag && !p.loadAt) this.reload(p, this.now()); this.ammo(p, n); }
   reload(p, t) { if (!this.raid || this.raid.done) return; p.mag ??= UFO.mag; p.spare ??= UFO.spare; if (p.loadAt || p.mag >= UFO.mag || !p.spare || t < (p.down || 0)) return; p.loadAt = t + UFO.load; this.ammo(p); this.cast({ t: 'load', id: p.id, ms: UFO.load }); }
   arm(p, t) { if (p.loadAt && t >= p.loadAt) { const n = Math.min(UFO.mag - p.mag, p.spare); p.mag += n; p.spare -= n; p.loadAt = 0; this.ammo(p); } if (p.mag === 0 && p.spare === 0) { p.dryAt ||= t + UFO.spark; if (t >= p.dryAt) this.give(p, 6); } }
+  standings() { return [...(this.run?.marks || [])].map(([id, m]) => [id, m.n, m.ms || 0]); }
+  gate(p, n, t) {
+    const r = this.run, e = this.event; if (!r || r.over || !p.s || t < e.go) return; const c = course(e.kind), m = r.marks.get(p.id) || { n: 0, at: e.go }; if (n !== m.n + 1 || m.ms || n > c.total) return; const g = c.gates[m.n % c.rule.gates], near = Math.hypot(p.s[0] - g.x, p.s[2] - g.z), gap = c.path.length / c.rule.gates / 42 * 1000; if (near > 15 || t - m.at < gap) return;
+    m.n = n; m.at = t; if (n === c.total) { m.ms = t - e.go; r.done++; r.first ||= t; if (r.done === 1) p.wins++; } r.marks.set(p.id, m); this.cast({ t: 'race', marks: this.standings() }); if (m.ms) this.roster();
+  }
+  lap(t) {
+    const r = this.run, e = this.event; if (!r || r.over || t < e.go) return; const rule = RULES[e.kind], ids = [...this.players.keys()], left = ids.filter((id) => !r.marks.get(id)?.ms); if (left.length && t < e.go + rule.limit && !(r.first && t > r.first + rule.grace)) return;
+    r.over = true; e.end = t + 10000; this.cast({ t: 'raceover', marks: this.standings().filter(([id]) => this.players.has(id)).sort((a, b) => (a[2] || 9e9) - (b[2] || 9e9) || b[1] - a[1]) });
+  }
   lose(p, t) { if (p.out) return; p.out = true; this.cast({ t: 'gone', id: p.id, left: this.alive().length }); this.roster(); }
   strain(t) {
     const e = this.event, s = (t - e.at) / 1000; if (s < 2 || t < (this.strainAt || 0)) return; const dt = Math.min(.5, (t - (this.strainAt || t) + 240) / 1000); this.strainAt = t + 240; this.load ||= {}; const parts = partsAt(e, s), sum = weigh(parts, this.alive().filter((p) => p.s).map((p) => ({ x: p.s[0], y: p.s[1], z: p.s[2], top: waterY(e, p.s[0], p.s[2], s) + .7 }))), seen = new Set();
@@ -250,7 +264,7 @@ export class Room {
     }
     if(m.t==='snow'){
       if(!p.s||t<p.lock||this.phase!=='play'||t<(p.snowReady||0))return;
-      if(m.action==='pick'&&!p.snow&&p.s[7]===0){
+      if(m.action==='pick'&&!p.snow&&[0,31,32].includes(p.s[7])){
         p.snow=t;p.snowReady=t+650;
         this.cast({t:'snow',id,action:'pick',at:t});
       }else if(m.action==='throw'&&p.snow&&num(m.yaw)&&num(m.pitch)){
@@ -261,6 +275,9 @@ export class Room {
     }
     if (m.t === 'pew') return this.blast(p, m, t);
     if (m.t === 'reload') return this.reload(p, t);
+    if (m.t === 'film') { if (m.a === 'open') { if (this.host === id && !this.event) this.start(id, 'theater'); return; } if (m.a === 'close') { if (this.film && (p.owner || this.host === id && this.film.boss === id)) this.stop(); return; } return this.film?.hear(p, m, t); }
+    if (m.t === 'ball') return this.hoops?.on(p, m, t);
+    if (m.t === 'gate') return num(m.n) ? this.gate(p, m.n, t) : undefined;
     if (m.t === 'drown') { if ((this.event?.kind === 'tsunami' || this.event?.kind === 'tornado') && !this.tided && t > this.event.at) this.lose(p, t); return; }
     if (m.t === 'ow') return this.hurt(p, t);
     if (m.t === 's') {
@@ -289,11 +306,11 @@ export class Room {
     this.cast({ t: 'chat', id, name: p.name, owner: p.owner && !p.quiet, mod: p.mod, text });
   }
   tick() {
-    const t = this.now(); if (this.event) { if (this.event.kind === 'boss') this.prowl(t); if (this.event?.kind === 'ufo') this.invade(t); if (this.event?.kind === 'tsunami' || this.event?.kind === 'tornado') this.flooded(t); if (this.event && t > this.event.end) this.stop(); } if (this.slow && t > this.slow + SLOW.ms) this.drift(false); if (this.disco && t > this.disco) { this.disco = 0; this.cast({ t: 'disco', on: false }); this.roster(); } if (this.hiding && this.phase === 'play' && t > this.hideAt) { this.seek(true); this.roster(); } if (this.zero && t > this.zero) { this.zero = 0; this.cast({ t: 'zero', on: false }); this.roster(); } if (this.mode === 'lava' && t > this.shown) this.drown(); if (this.phase === 'over' && t > this.phaseT) { if (this.event?.kind === 'horror') this.stop(); else this.round(); } else if (this.mode === 'bomb' && this.phase === 'boom' && t > this.phaseT) this.light(); else if (this.mode === 'bomb' && this.phase === 'play' && t >= this.fuseAt) this.blow();
+    const t = this.now(); if (this.event) { if (this.event.kind === 'boss') this.prowl(t); if (this.event?.kind === 'ufo') this.invade(t); if (this.run) this.lap(t); if (this.hoops) this.hoops.tick(t); if (this.film) this.film.tick(t); if (this.event?.kind === 'tsunami' || this.event?.kind === 'tornado') this.flooded(t); if (this.event && t > this.event.end) this.stop(); } if (this.slow && t > this.slow + SLOW.ms) this.drift(false); if (this.disco && t > this.disco) { this.disco = 0; this.cast({ t: 'disco', on: false }); this.roster(); } if (this.hiding && this.phase === 'play' && t > this.hideAt) { this.seek(true); this.roster(); } if (this.zero && t > this.zero) { this.zero = 0; this.cast({ t: 'zero', on: false }); this.roster(); } if (this.mode === 'lava' && t > this.shown) this.drown(); if (this.phase === 'over' && t > this.phaseT) { if (this.event?.kind === 'horror') this.stop(); else this.round(); } else if (this.mode === 'bomb' && this.phase === 'boom' && t > this.phaseT) this.light(); else if (this.mode === 'bomb' && this.phase === 'play' && t >= this.fuseAt) this.blow();
     const out = []; for (const p of this.players.values()) if (p.s && p.fresh) { out.push([p.id, ...p.s]); p.fresh = false; } if (out.length) this.cast({ t: 'snap', n: t, s: out });
     return [...this.players.values()].filter((p) => t - p.moved > (p.out ? 900000 : 300000)).map((p) => p.id);
   }
-  roster() { const t = this.now(), all = ({ t: 'room', host:this.host,sky:this.sky,easy:this.easy, kind: this.kind, fuse: this.mode === 'bomb' && this.phase === 'play' ? this.fuseAt : 0, fuseMs: this.fuseMs, flood: this.mode === 'lava' && this.phase !== 'free' ? this.flood : null, zero: !!this.zero, event: this.event, boss: this.beast(), disco: !!this.disco, slow: this.slow, spot: this.players.has(this.spot) ? this.spot : 0, hideAt: this.hiding && this.phase === 'play' ? this.hideAt : 0, mode: this.mode, phase: this.phase, code: this.code, now: t, start: this.roundT, players: [...this.players.values()].map((p) => ({ id: p.id, snow:p.snow||0, name: p.name, owner: p.owner, mod: p.mod, look: p.look, hot: p.hot, out: p.out, fly: p.fly, ice: p.ice, size: p.size, prop: p.prop, wins: p.wins, tags: p.tags, best: p.best, free: p.free, lock: Math.max(0, p.lock - t), safe: Math.max(0, p.safe - t), bot: !!p.bot })) });
+  roster() { const t = this.now(), all = ({ t: 'room', host:this.host,sky:this.sky,easy:this.easy, kind: this.kind, fuse: this.mode === 'bomb' && this.phase === 'play' ? this.fuseAt : 0, fuseMs: this.fuseMs, flood: this.mode === 'lava' && this.phase !== 'free' ? this.flood : null, zero: !!this.zero, event: this.event, race: this.run ? this.standings() : undefined, hoops: this.hoops?.view(), film: this.film?.view(), boss: this.beast(), disco: !!this.disco, slow: this.slow, spot: this.players.has(this.spot) ? this.spot : 0, hideAt: this.hiding && this.phase === 'play' ? this.hideAt : 0, mode: this.mode, phase: this.phase, code: this.code, now: t, start: this.roundT, players: [...this.players.values()].map((p) => ({ id: p.id, snow:p.snow||0, name: p.name, owner: p.owner, mod: p.mod, look: p.look, hot: p.hot, out: p.out, fly: p.fly, ice: p.ice, size: p.size, prop: p.prop, wins: p.wins, tags: p.tags, best: p.best, free: p.free, lock: Math.max(0, p.lock - t), safe: Math.max(0, p.safe - t), bot: !!p.bot })) });
     const shy = [...this.players.values()].filter((p) => p.owner && p.quiet).map((p) => p.id);
     for (const q of this.players.values()) q.send(!shy.length && !q.owner && !q.mod ? all : { ...all, players: all.players.map((p) => p.id === q.id && q.owner ? { ...p, quiet: !!q.quiet } : q.owner ? { ...p, mute: !!this.players.get(p.id)?.mute } : { ...p, ...(shy.includes(p.id) ? { owner: false } : {}), ...(q.mod ? { mute: !!this.players.get(p.id)?.mute } : {}) }) });
   }

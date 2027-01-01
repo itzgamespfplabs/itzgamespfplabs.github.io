@@ -11,9 +11,12 @@ import { UFO } from './room.js';
 import { beamMat, poolMat, waveMat, scorchMat, rockMat, fireMat, windMat, cloudMat, bulbMat, metal, Smoke, seaMat, gtWater } from './fx.js';
 import { TIDE, waterY, partsAt, weigh, PART, frontAt, flat, nearFront, waveNow, WAVES } from './tide.js';
 import { Wreck, chunks, quarters } from './wreck.js';
+import { Race } from './race.js';
+import { Hoops } from './hoops.js';
+import { Theater } from './theater.js';
 
 const V = THREE.Vector3, N = 4200, GIANT = 7, C = (h) => new THREE.Color(h), glow = (c, o = {}) => new THREE.MeshBasicMaterial({ forceSinglePass: true, color: c, transparent: true, opacity: .8, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false, toneMapped: false, ...o });
-export const TITLES = { meteor: 'Meteor shower', tornado: 'Tornado', tsunami: 'Tsunami', fireworks: 'Fireworks', giant: 'Giant owner', ufo: 'UFO invasion', horror: 'Horror mode', boss: 'Banana boss' };
+export const TITLES = { meteor: 'Meteor shower', tornado: 'Tornado', tsunami: 'Tsunami', fireworks: 'Fireworks', giant: 'Giant owner', ufo: 'UFO invasion', horror: 'Horror mode', boss: 'Banana boss', kart: 'Kart race', ski: 'Ski race', hoops: 'Basketball', theater: 'Movie theater' };
 const floorNear = (x, z, y) => { const t = topAt(x, z, y + 1.3, 2.6); return Number.isFinite(t) ? t : ground(x, z); };
 const floorAt = (x, z) => { const y = topAt(x, z, 34, 50); return Number.isFinite(y) ? y : ground(x, z); };
 const dist0 = (x, c) => x.body ? Math.hypot(x.body.p.x - c.x, x.body.p.z - c.z) : 99;
@@ -34,7 +37,15 @@ export class Show {
   cloud(p, n, v, c, life = 1.6, a = .5, up = 1) { if (this.calm.matches) n = Math.ceil(n / 2); for (let i = 0; i < n; i++) { const w = Math.random() * 6.283, k = v * (.4 + Math.random() * .6); this.fog.add(p.x, p.y, p.z, Math.cos(w) * k, up * Math.random(), Math.sin(w) * k, life * (.7 + Math.random() * .6), c, a); } }
   once(k, f) { if (!this.done.has(k)) { this.done.add(k); f(); } }
   begin(ev, late) { this.end(); this.ev = ev; this.done.clear(); this.rand = rng(ev.seed); this['make_' + ev.kind]?.(late); }
-  end() { if (this.moon) this.leaveMoon(); this.hold = false; for (const q of this.haul || []) for (const f of q.back) f(); for (const f of this.dropped || []) f(); this.haul = this.dropped = this.wreck = this.bag = this.sea = null; movers.length = 0; this.rafts = null; this.breath = null; this.ev = null; this.boss = this.foe = null; this.monk?.free?.(); this.monk = null; for (const b of this.holders || []) b.armed = false; for (const a of this.army?.values() || []) this.drop(a); this.raid = this.army = this.guns = this.shots = this.lines = null; this.bright = this.eyeballs = this.at = this.was = null; this.stage.traverse((o) => { if (o.isMesh && !o.userData.keep) o.geometry.dispose(); }); this.stage.clear(); this.mats = []; this.list = null; for (const a of this.crew || []) a.b.free(); this.crew = null; for (const m of this.eyes || []) m.removeFromParent(); this.eyes = null; for (const c of this.cones?.values() || []) c.removeFromParent(); this.cones = null; }
+  make_kart() { this.race = new Race(this, 'kart'); }
+  do_kart(s, dt, x) { this.race.update(s, dt, x); }
+  make_ski() { this.race = new Race(this, 'ski'); }
+  do_ski(s, dt, x) { this.race.update(s, dt, x); }
+  make_hoops() { this.hoop = new Hoops(this); }
+  do_hoops(s, dt, x) { this.hoop.update(s, dt, x); }
+  make_theater() { this.film = new Theater(this); }
+  do_theater(s, dt, x) { this.film.update(s, dt, x); }
+  end() { if (this.moon) this.leaveMoon(); this.film?.leave(); this.film = null; this.hoop?.leave(); this.hoop = null; this.race?.leave(); this.race = null; this.hold = false; for (const q of this.haul || []) for (const f of q.back) f(); for (const f of this.dropped || []) f(); this.haul = this.dropped = this.wreck = this.bag = this.sea = null; movers.length = 0; this.rafts = null; this.breath = null; this.ev = null; this.boss = this.foe = null; this.monk?.free?.(); this.monk = null; for (const b of this.holders || []) b.armed = false; for (const a of this.army?.values() || []) this.drop(a); this.raid = this.army = this.guns = this.shots = this.lines = null; this.bright = this.eyeballs = this.at = this.was = null; this.stage.traverse((o) => { if (o.isMesh && !o.userData.keep) o.geometry.dispose(); }); this.stage.clear(); this.mats = []; this.list = null; for (const a of this.crew || []) a.b.free(); this.crew = null; for (const m of this.eyes || []) m.removeFromParent(); this.eyes = null; for (const c of this.cones?.values() || []) c.removeFromParent(); this.cones = null; }
   make_meteor() {
     const r = this.rand, c = this.ev.c; this.list = Array.from({ length: 48 }, (_, i) => { const a = r() * 6.283, d = Math.sqrt(r()) * 20, x = c[0] + Math.cos(a) * d, z = c[1] + Math.sin(a) * d; return { t: .9 + i * .8 + r() * .5, x, z, y: null, size: .55 + r() * .75, on: false }; });
     const g = this.rock = new THREE.IcosahedronGeometry(1, 3), p = g.attributes.position, v = new V(); for (let q = 0; q < p.count; q++) { v.fromBufferAttribute(p, q); const n = 1 + .16 * Math.sin(v.x * 5 + 1) * Math.cos(v.y * 4.3) + .12 * Math.sin(v.z * 7 + v.x * 3) - .1 * Math.abs(Math.sin(v.y * 9 + v.z * 5)); p.setXYZ(q, v.x * n, v.y * n * .9, v.z * n); } g.computeVertexNormals();
@@ -183,11 +194,11 @@ export class Show {
   }
   ouch(x) { if (!this.at) return; const q = this.at, p = new V(q.x + (Math.random() - .5) * 3, q.y + 3 + Math.random() * 3.5, q.z + (Math.random() - .5) * 3); this.burst(p, 22, 6, [C(0xffffff), C(0xcfe8ff)], .6, 8); x.play('snow', .9, p); }
   sky(c, k) { this.skyC = C(c); this.skyK = k; }
-  get needs() { return { meteor: ['fall', 'meteor'], tornado: ['tornado', 'siren', 'meteor', 'scream', 'splash'], tsunami: ['sea', 'wave', 'siren', 'splash'], fireworks: ['whistle', 'burst'], giant: ['stomp'], ufo: ['ufo', 'beam', 'teleport', 'pew', 'zap', 'alien', 'reload', 'dry', 'boom'], horror: ['dread', 'heart', 'scream'], boss: ['stomp', 'roar', 'laser', 'boom', 'snow'] }[this.ev?.kind] || []; }
+  get needs() { return { meteor: ['fall', 'meteor'], tornado: ['tornado', 'siren', 'meteor', 'scream', 'splash'], tsunami: ['sea', 'wave', 'siren', 'splash'], fireworks: ['whistle', 'burst'], giant: ['stomp'], ufo: ['ufo', 'beam', 'teleport', 'pew', 'zap', 'alien', 'reload', 'dry', 'boom'], horror: ['dread', 'heart', 'scream'], boss: ['stomp', 'roar', 'laser', 'boom', 'snow'], kart: ['kart', 'skid', 'horn', 'cheer', 'whoosh', 'jet', 'stomp', 'poof'], ski: ['ski', 'horn', 'cheer', 'whoosh', 'stomp', 'poof'], hoops: ['bounce', 'swish', 'rim', 'squeak', 'horn', 'cheer', 'whoosh', 'stomp'] }[this.ev?.kind] || []; }
   update(dt, x) {
     const e = x.now > 1e9 ? this.ev : null; this.dark = 0; this.torch = 0; this.skyK = 0; if (e) { const s = (x.now - e.at) / 1000, left = (e.end - x.now) / 1000; if (s < 0) { const n = Math.ceil(-s); this.once('n' + n, () => x.count(TITLES[e.kind], n)); } else this['do_' + e.kind]?.(s, dt, x, left); if (s < -1 && e.kind !== 'giant') this.dark = .15; }
     if (e?.kind === 'tsunami' || e?.kind === 'tornado') this.once('siren', () => x.play('siren', .7)); if (e?.kind !== 'tsunami') { x.loop('sea', 0); x.deep(0); }
-    if (e?.kind !== 'tornado') x.loop('tornado', 0); if (e?.kind !== 'ufo') { x.loop('ufo', 0); x.white(0); } if (e?.kind !== 'horror') x.loop('dread', 0);
+    if (e?.kind !== 'tornado') x.loop('tornado', 0); if (!this.race) { x.loop('kart', 0); x.loop('ski', 0); } if (e?.kind !== 'ufo' && !this.race && !this.hoop && !this.film) { x.loop('ufo', 0); x.white(0); } if (e?.kind !== 'horror') x.loop('dread', 0);
     const want = this.moon ? .1 : { fireworks: .3, meteor: .3, boss: .28, ufo: .17, tsunami: .24 }[e?.kind] || .2; this.dots.material.size += (want - this.dots.material.size) * Math.min(1, dt * 4);
     this.waves = (this.waves || []).filter((w) => { w.t += dt * 1.5; w.q.scale.setScalar(.5 + w.r * w.t); w.q.material.uniforms.k.value = .8 * (1 - w.t); if (w.t < 1) return true; w.q.removeFromParent(); return false; });
     for (const m of this.mats) m.uniforms.t.value += dt; this.fog.update(dt);

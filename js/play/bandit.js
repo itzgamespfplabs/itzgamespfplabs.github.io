@@ -295,6 +295,7 @@ export class Bandit {
     const reset=distance>1.3||this.preview!==!!s.preview||s.time<this.lastTime;
     this.preview=!!s.preview;this.lastTime=s.time;
     if(reset){this.sq=this.sqv=this.launch=this.slip=this.fell=0;this.drive=0;this.run=0;this.air=0;this.palms={};this.lastPose=null;this.phase=0}
+    if(this.court?.kind==='seat'&&Number.isFinite(s.viewYaw)){const d=Math.atan2(Math.sin(s.viewYaw-s.yaw),Math.cos(s.viewYaw-s.yaw));s={...s,viewYaw:s.yaw+(Math.abs(d)>1.9?0:Math.max(-1.1,Math.min(1.1,d)))}}
     const view=s.viewYaw??s.yaw;
     let desired=s.yaw;
     if(!s.preview){
@@ -815,6 +816,21 @@ export class Bandit {
       if(pose===this.lastPose)this.lastPose=clonePose(pose);
       pose.torso=[blend(pose.torso[0],2+2*wob,k),blend(pose.torso[1],0,k),blend(pose.torso[2],4*sin(this.age*2.2),k)];pose.y=blend(pose.y||0,.03*wob,k);
       for(const side of ['L','R']){const sign=side==='L'?1:-1,a=pose[side],to=[sign*(.4+.05*fast),-.12+.05*wob+.1*fast,.1-.3*fast];a.t=a.t.map((v,i)=>blend(v,to[i],k))}
+    }
+    if(this.court){
+      const c=this.court,k=c.k,L=pose.L,R=pose.R;if(pose===this.lastPose)this.lastPose=clonePose(pose);
+      const set=(l,r)=>{if(l)pose.L={...L,t:l,d:[[0,1,.3],[-1,0,0]],f:.35,i:.3,th:.3};if(r)pose.R={...R,t:r,d:[[0,1,.3],[1,0,0]],f:.35,i:.3,th:.3}};
+      if(c.kind==='dribble')pose.R={...R,t:[-.36,.1+.14*k,.34],d:[[0,-.2,1],[0,-1,0]],f:.25,i:.2,th:.3};
+      else if(c.kind==='shot')set([.13,.34+.3*k,.26],[-.13,.34+.3*k,.24]);
+      else if(c.kind==='dunk')set([.3,.2+.1*k,.2],[-.12,.34+.42*k,.26]);
+      else if(c.kind==='after')c.dunk?set([.14,.72-.1*k,.4],[-.14,.72-.1*k,.4]):set([.16,.62-.2*k,.3],[-.1,.74-.25*k,.34]);
+      else if(c.kind==='seat'||c.kind==='tab'){const w=.012*Math.sin(this.age*1.7);pose.y=w;pose.torso=[-5,0,0];for(const side of ['L','R']){const q=side==='L'?1:-1;pose[side]={...pose[side],t:c.tab?[q*.27,.24+w,.36]:[q*.36,-.1+w,.2],d:c.tab?[[-q*.15,.5,.85],[-q,.1,0]]:[[0,-.1,1],[0,-1,0]],p:c.tab?[q*.8,-1,-.3]:pose[side].p,f:c.tab?.7:.3,i:c.tab?.65:.3,th:c.tab?.35:.2}}if(c.tab)pose.head=[14,0,0]}
+      else if(c.kind==='swipe')pose.R={...R,t:[-.1+.24*Math.sin(k*3.1),.3,.5],d:[[0,.3,1],[0,-1,0]],f:.1,i:.1,th:.2};
+    }
+    if(s.ride){
+      const t=this.rideTurn||0,push=this.ridePush||0,cyc=sin(this.age*7);if(pose===this.lastPose)this.lastPose=clonePose(pose);
+      if(s.ride==='kart'){pose.y=.15;pose.torso=[-2,-7*t,-5*t];for(const side of ['L','R']){const k=side==='L'?1:-1,a=t*1.3,c=Math.cos(a)*k,q=Math.sin(a)*k;pose[side]={...pose[side],t:[.165*c,.4-.13*q,.3+.08*q],d:[[0,.35,1],[0,-1,.35]],f:.85,i:.85,th:.7}}}
+      else{pose.y=this.tucked?-.02:.05+.02*cyc*push;pose.torso=[6,-5*t,-9*t];for(const side of ['L','R']){const k=side==='L'?1:-1;pose[side]={...pose[side],t:push?[k*.33,.14+.1*cyc,.26+.26*cyc]:[k*.36,.12-.06*k*t,.24],d:[[0,-.2,1],[-k,0,0]],f:.85,i:.85,th:.7}}}
     }
     if(this.armed&&!s.emote&&s.mode!=='climb'&&s.mode!=='pinch'){const a=pose.R,up=-(s.viewPitch||0);if(pose===this.lastPose)this.lastPose=clonePose(pose);pose.R={...a,t:[-.17,.2+.3*sin(up),.46*cos(up)],p:[-1,-.6,-.2],d:[[0,sin(up),cos(up)],[1,0,0]],f:.75,i:.35,th:.6}}
     snowPose(this,s,pose);
