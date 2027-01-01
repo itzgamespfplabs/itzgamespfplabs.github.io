@@ -174,3 +174,12 @@ input,select{background:var(--night2);border:0;border-radius:6px;padding:10px 12
 #filmsave[aria-pressed=true]{background:#aff2c8;color:#17301f}
 #filmbox.mini #filmsave{display:none}
 #filmhealth [hidden]{display:none}
+#tablet.wide{left:0;top:0;translate:none;z-index:40;width:100%;height:100%;border:0;border-radius:0;box-shadow:none;padding:max(14px,env(safe-area-inset-top)) max(18px,env(safe-area-inset-right)) max(14px,env(safe-area-inset-bottom)) max(18px,env(safe-area-inset-left))}
+#tablet.wide.playing{background:#0b0d10;padding:max(8px,env(safe-area-inset-top)) max(8px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left))}
+#tablet.wide #tabplay>*{border-radius:0}
+@media(min-width:901px) and (min-height:481px){#tablet.wide #tabgrid{grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:24px 18px}#tablet.wide #tabgrid.tall{grid-template-columns:repeat(auto-fill,minmax(190px,1fr))}#tablet.wide .tape b{font-size:18px}#tablet.wide .tape small,#hud #tablet.wide .tape .chan{font-size:14px}}
+@media(min-height:481px){#tablet.wide #tabview:not(:has(.tall)){grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;gap:8px}#tablet.wide #tabview:not(:has(.tall)) #tabside{flex-direction:row;flex-wrap:wrap;align-items:center}#tablet.wide #tabview:not(:has(.tall)) #tabtitle{flex:1 1 200px;min-width:0;margin:0;-webkit-line-clamp:1}#tablet.wide #tabview:not(:has(.tall)) #tabback{margin:0}}
+
+#tabgrid .checking-preview{background:rgba(127,147,140,.13);border-radius:8px;pointer-events:none}
+#tabgrid .checking-preview>*{opacity:0}
+#tabnote .key{margin-left:6px}

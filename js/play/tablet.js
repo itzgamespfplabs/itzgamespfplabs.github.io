@@ -6,13 +6,26 @@ const WHY = { key: 'YouTube search is not set up yet. You can still paste a link
 export class Tablet {
   constructor(film) {
     this.hiddenVideos=new Map();
+    this.videoChecks=new Map();
+    this.badThumbs=new Map();
+    this.batch=new Map();
+    this.thumbObserver=new MutationObserver(records=>{
+      const changed=new Set();
+      for(const r of records){
+        const card=r.target.closest?.('.tape');
+        if(card?.checkPreview)changed.add(card);
+      }
+      for(const card of changed)card.checkPreview();
+    });
     try{
       const cached=JSON.parse(localStorage.getItem('film-hidden-v1')||'[]');
       for(const [id,until] of cached.slice(-300)){
         if(/^[-_a-zA-Z0-9]{11}$/.test(id)&&Number.isFinite(until)&&until>Date.now())this.hiddenVideos.set(id,until);
       }
     }catch{}
-    this.film = film; this.all = new Map(); this.open = false; this.tab = 'videos'; this.q = ''; this.got = new Map(); this.n = 0; let s = null; try { s = JSON.parse(localStorage.getItem('bb-tapes')); } catch {} const ok = (l) => (Array.isArray(l) ? l : []).filter((v) => v && good(v.id) && (!imported(v.id) || Date.now() - v.at < DAY)).map((v) => ({ at: Number(v.at) || 0, id: v.id, title: String(v.title || '').slice(0, 120), by: String(v.by || '').slice(0, 60), len: Number(v.len) || 0, live: !!v.live, ch: okChan(v.ch) })); this.recent = ok(s?.recent).slice(0, 40); this.saved = ok(s?.saved).slice(0, 100);
+    this.film = film; this.all = new Map(); this.open = this.wide = this.real = false; this.tab = 'videos'; this.q = ''; this.got = new Map(); this.n = 0; let s = null; try { s = JSON.parse(localStorage.getItem('bb-tapes')); } catch {} const ok = (l) => (Array.isArray(l) ? l : []).filter((v) => v && good(v.id) && (!imported(v.id) || Date.now() - v.at < DAY)).map((v) => ({ at: Number(v.at) || 0, id: v.id, title: String(v.title || '').slice(0, 120), by: String(v.by || '').slice(0, 60), len: Number(v.len) || 0, live: !!v.live, ch: okChan(v.ch) })); this.recent = ok(s?.recent).slice(0, 40); this.saved = ok(s?.saved).slice(0, 100);
+    for(const b of document.querySelectorAll('.tabfull'))b.onclick=()=>{b.blur();this.fill(!this.wide);if(this.now)$('#tabview').focus({preventScroll:true})};
+    document.onfullscreenchange=()=>{if(this.wide&&this.real&&!document.fullscreenElement)this.fill(false)};
     $('#tabother').onclick=()=>this.alternatives(this.now.id,this.now.title);
     $('#tabretry').onclick=()=>{
       if(this.tap){this.tap=false;$('#tabretry').hidden=true;this.label();this.yt?.playVideo();return}
@@ -24,14 +37,177 @@ export class Tablet {
   keep() { try { localStorage.setItem('bb-tapes', JSON.stringify({ recent: this.recent, saved: this.saved })); } catch {} }
   star(v) { const i = this.saved.findIndex((q) => q.id === v.id); if (i >= 0) this.saved.splice(i, 1); else this.saved.unshift({ id: v.id, title: v.title, by: v.by, len: v.len, live: v.live, ch: v.ch || '', at: Date.now() }); this.saved.length = Math.min(100, this.saved.length); this.keep(); }
   seen(v) { const had = this.recent.find((q) => q.id === v.id); this.recent = [{ ...v, at: imported(v.id) && had?.at || Date.now() }, ...this.recent.filter((q) => q.id !== v.id)].slice(0, 40); this.keep(); if (this.open && this.tab === 'recent') this.draw(); }
-  show(on, x = this.x) { if (on && !this.film.holds(x.mine)) { x.tell('You do not have a tablet yet'); return; } this.x = x; if (this.open === on) return; this.open = on; $('#tablet').hidden = !on; if (on) { document.exitPointerLock?.(); this.load(); $('#tabsearch').focus({ preventScroll: true }); } else { this.stop(); this.msg = ''; this.clear(); document.activeElement?.blur(); } }
+  show(on, x = this.x) { if (on && !this.film.holds(x.mine)) { x.tell('You do not have a tablet yet'); return; } this.x = x; if (this.open === on) return; this.open = on; $('#tablet').hidden = !on; if (on) { document.exitPointerLock?.(); this.load(); $('#tabsearch').focus({ preventScroll: true }); } else { this.fill(false); this.stop(); this.msg = ''; this.clear(); document.activeElement?.blur(); } }
+  fill(on) {
+    if (this.wide === on || on && !this.open) return;
+    this.wide = on; $('#tablet').classList.toggle('wide', on);
+    for (const b of document.querySelectorAll('.tabfull')) { b.textContent = on ? 'Exit full screen' : 'Full screen'; b.setAttribute('aria-pressed', String(on)); }
+    if (!on) { if (this.real && document.fullscreenElement) document.exitFullscreen().catch(() => {}); this.real = false; return; }
+    if (document.fullscreenElement) return;
+    document.documentElement.requestFullscreen?.()?.then(() => { if (this.wide) this.real = true; else document.exitFullscreen().catch(() => {}); }).catch(() => {});
+  }
   mine() { return !this.film.boss(this.x) || !this.film.g.screen || !!this.own; }
+  checked(id,state,ms=900000){
+    this.videoChecks.set(id,{state,until:performance.now()+ms});
+    if(this.videoChecks.size>1000)this.videoChecks.delete(this.videoChecks.keys().next().value);
+  }
+  refreshGrid(){
+    if(!this.open||this.off||this.now)return;
+    const grid=$('#tabgrid'),y=grid.scrollTop;
+    this.draw();
+    grid.scrollTop=y;
+  }
+  prepare(videos){
+    if(!this.open||this.off||!videos.length)return;
+    if(this.playerCheck==='failed'&&performance.now()>this.playerRetry)this.playerCheck=null;
+    if(!this.playerCheck){
+      this.playerCheck='checking';
+      this.film.youtube().then(yt=>{
+        this.playerCheck=yt?.Player?'ok':'failed';
+        this.playerRetry=performance.now()+30000;
+        this.refreshGrid();
+      });
+    }
+    const ids=[...new Set(videos.map(v=>v.id))].filter(id=>{
+      const check=this.videoChecks.get(id);
+      return !(check?.until>performance.now());
+    });
+    for(let i=0;i<ids.length;i+=50){
+      const part=ids.slice(i,i+50),n=++this.n;
+      for(const id of part)this.checked(id,'checking',15000);
+      const timer=setTimeout(()=>this.batch.get(n)?.({err:'down'}),12000);
+      this.batch.set(n,m=>{
+        clearTimeout(timer);
+        this.batch.delete(n);
+        const allowed=Array.isArray(m.allowed)?new Set(m.allowed):null;
+        for(const id of part){
+          if(this.videoChecks.get(id)?.state!=='checking')continue;
+          if(!allowed)this.checked(id,'failed',30000);
+          else this.checked(id,allowed.has(id)?'ok':'blocked');
+        }
+        this.refreshGrid();
+      });
+      this.film.say(this.x,{a:'find',k:'check',ids:part.join(','),n});
+    }
+  }
+  previewError(id){
+    return (this.badThumbs.get(id)||0)>performance.now();
+  }
+  retryNotice(message){
+    const note=$('#tabnote');
+    note.hidden=false;note.textContent=message+' ';
+    const retry=document.createElement('button');
+    retry.className='key small';retry.type='button';retry.textContent='Try again';
+    retry.onclick=()=>{
+      if(this.playerCheck==='failed')this.playerCheck=null;
+      for(const [id,v] of this.videoChecks)if(v.state==='failed')this.videoChecks.delete(id);
+      this.badThumbs.clear();this.load();
+    };
+    note.append(retry);
+  }
+  inspectSoon(check){
+    (this.previews ||= []).push(check);
+    if(this.previewFrame)return;
+    const run=()=>{
+      const start=performance.now();
+      let count=0;
+      while(this.previews.length&&count++<4&&performance.now()-start<2)this.previews.shift()();
+      this.previewFrame=this.previews.length?requestAnimationFrame(run):0;
+    };
+    this.previewFrame=requestAnimationFrame(run);
+  }
+  blockedArt(img){
+    if(!this.sample){
+      const canvas=document.createElement('canvas');
+      canvas.width=64;canvas.height=36;
+      this.sample=canvas.getContext('2d',{willReadFrequently:true});
+    }
+    const ctx=this.sample;
+    if(!ctx)return false;
+    try{
+      ctx.clearRect(0,0,64,36);
+      ctx.drawImage(img,0,0,64,36);
+      return this.blockedSymbol(ctx.getImageData(0,0,64,36).data);
+    }catch{
+      this.sample=null;
+      return false;
+    }
+  }
+  previewFeatures(rgba){
+    let ring=0,sections=0,left=0,right=0,other=0,outside=0,neutral=0;
+    for(let i=0;i<2304;i++){
+      const x=(i%64)-31.5,y=(i>>6)-17.5,r2=x*x+y*y;
+      const r=rgba[i*4],g=rgba[i*4+1],b=rgba[i*4+2];
+      if(r2>110&&Math.max(r,g,b)-Math.min(r,g,b)<64&&Math.max(r,g,b)<205)neutral++;
+      if(Math.min(g,b)-r<32||Math.max(g,b)<110||Math.abs(g-b)>77)continue;
+      if(r2>110){outside++;continue}
+      if(r2>=20){
+        ring++;
+        sections|=1<<((x>0?1:0)|(y>0?2:0)|(Math.abs(x)>Math.abs(y)?4:0));
+      }else if(Math.abs(x+y)<=2){if(x<0)left++;else right++}
+      else other++;
+    }
+    let arcs=0;
+    for(;sections;sections&=sections-1)arcs++;
+    return [neutral/1960,Math.min(1,outside/90),Math.min(1,ring/35),arcs/8,
+      Math.min(1,left/4),Math.min(1,right/4),Math.min(1,other/15)];
+  }
+  blockedSymbol(rgba){
+    const [gray,spill,ring,arcs,left,right,fill]=this.previewFeatures(rgba);
+    const logOdds=-12.92130+4.53296*gray-3.02559*spill+3.04124*ring+
+      2.41593*arcs+2.49684*left+2.59760*right-5.91261*fill;
+    return logOdds>-.8;
+  }
+  preview(card,img,id){
+    const grid=$('#tabgrid'), small=this.film.saver;
+    const src='https://i.ytimg.com/vi/'+id+'/'+(small?'default':'mqdefault')+'.jpg';
+    const button=img.parentElement, count=card.childElementCount, parts=button.childElementCount;
+    const active=()=>card.parentElement===grid&&this.open&&!this.off;
+    const reject=()=>{
+      if(!active())return;
+      this.badThumbs.set(id,performance.now()+120000);
+      if(this.badThumbs.size>500)this.badThumbs.delete(this.badThumbs.keys().next().value);
+      card.remove();
+      if(!grid.childElementCount)this.retryNotice('No usable previews here.');
+    };
+    const intact=()=>img.parentElement===button&&button.parentElement===card&&
+      img.src===src&&!img.srcset&&!img.hidden&&!button.hidden&&button.childElementCount===parts&&
+      card.childElementCount===count&&!card.querySelector('iframe,object,embed');
+    card.checkPreview=()=>{
+      if(!active())return;
+      if(!intact())return reject();
+      if(!card.inert){
+        const style=getComputedStyle(img);
+        if(style.display==='none'||style.visibility==='hidden'||style.opacity==='0'||
+           style.backgroundImage!=='none'||style.content.startsWith('url('))reject();
+      }
+    };
+    card.inert=true;
+    card.classList.add('checking-preview');
+    img.crossOrigin='anonymous';img.loading='lazy';img.decoding='async';img.alt='';img.referrerPolicy='no-referrer';
+    img.onerror=reject;
+    img.onload=async()=>{
+      if(!active())return;
+      if(!intact()||img.naturalWidth!==(small?120:320)||img.naturalHeight!==(small?90:180))return reject();
+      try{await img.decode()}catch{return reject()}
+      if(!active())return;
+      this.inspectSoon(()=>{
+        if(!active())return;
+        if(!intact()||this.blockedArt(img))return reject();
+        card.inert=false;
+        card.classList.remove('checking-preview');
+      });
+    };
+    img.src=src;
+  }
   blocked(id){
     return (this.hiddenVideos.get(id)||0)>Date.now();
   }
   availability(id,code){
     if(!/^[-_a-zA-Z0-9]{11}$/.test(id))return;
     if(code===0){
+      this.checked(id,'ok');
+      this.badThumbs.delete(id);
       if(!this.hiddenVideos.delete(id))return;
     }else{
       if(![100,101,150].includes(code))return;
@@ -55,7 +231,7 @@ export class Tablet {
         clearTimeout(timer);pending.delete(n);
         if(m.err==='wait'&&retry&&!this.off){setTimeout(()=>resolve(this.off?null:this.replacement(id,false)),850);return}
         const v=m.list?.[0];
-        resolve(v&&!this.blocked(v.id)&&v.id!==id&&/^[-_a-zA-Z0-9]{11}$/.test(v.id)?v:null);
+        resolve(!m.unverified&&v&&!this.blocked(v.id)&&v.id!==id&&/^[-_a-zA-Z0-9]{11}$/.test(v.id)?v:null);
       });
       this.film.say(this.x,{a:'find',k:'alternate',q:id,n});
     });
@@ -84,7 +260,7 @@ export class Tablet {
       const turn=this.turn, original=this.now;
       this.switched=true;
       const at=this.yt?.getCurrentTime?.()||original.from||0;
-      this.label('Looking for another upload by this creator…');
+      this.label('Looking for another upload by this creatorÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¦');
       this.replacement(original.id).then(v=>{
         if(this.now!==original||this.turn!==turn||this.off||this.yt?.getPlayerState?.()===1)return;
         if(!v)return this.problem(reason);
@@ -117,31 +293,55 @@ export class Tablet {
       this.problem(why[e.data]||'Player unavailable',false,!why[e.data]);
     } } }); }).catch(()=>{if(this.turn===t)this.problem('Player unavailable',false,true)});
   }
-  skip(n) { const l = (this.row||[]).filter(v=>v.id===this.now?.id||!this.blocked(v.id)), i = l.findIndex((q) => q.id === this.now?.id); if (l.length < 2 || i < 0) return; if (n > 0 && this.up) this.bad = this.bad || 0; this.watch(l[(i + n + l.length) % l.length], l, this.tall); }
+  skip(n) { const l = (this.row||[]).filter(v=>v.id===this.now?.id||(!this.blocked(v.id)&&!this.previewError(v.id))), i = l.findIndex((q) => q.id === this.now?.id); if (l.length < 2 || i < 0) return; if (n > 0 && this.up) this.bad = this.bad || 0; this.watch(l[(i + n + l.length) % l.length], l, this.tall); }
   label(text) { const v = this.now, l = this.row || [], on = v && this.saved.some((q) => q.id === v.id); $('#tabtitle').textContent = text || v?.title || 'Loading...'; $('#tabprev').hidden = $('#tabnext').hidden = l.length < 2; $('#tabstar').textContent = on ? '\u2605 Saved' : '\u2606 Save'; $('#tabsee').hidden = !okChan(v?.ch); $('#tabsee').textContent = 'Channel: ' + (v?.by || ''); $('#tabcast').hidden = !(this.film.boss(this.x) && this.film.g.screen); }
   end() { clearTimeout(this.timer);try { this.yt?.destroy(); } catch {} this.yt = null; this.up = false; if (this.file) { this.file.pause(); this.file.removeAttribute('src'); this.file.load(); this.file = null; } $('#tabplay').textContent = ''; }
   stop() { if (!this.now) return; this.now = null; this.bad = 0; this.end(); $('#tabview').hidden = true; $('#tablet').classList.remove('playing'); if (this.open) this.draw(); }
   cast(v) { this.film.picked=v; this.show(false); this.film.say(this.x, { a: 'pick', v: v.id, pos: 0 }); this.x.tell('Starting ' + v.title.slice(0, 60)); }
-  clear() { for (const v of document.querySelectorAll('#tabgrid video')) { v.removeAttribute('src'); v.load(); } $('#tabgrid').textContent = ''; }
+  clear() {
+    this.thumbObserver.disconnect();
+    cancelAnimationFrame(this.previewFrame);
+    this.previewFrame=0;
+    this.previews=[]; for (const v of document.querySelectorAll('#tabgrid video')) { v.removeAttribute('src'); v.load(); } $('#tabgrid').textContent = ''; }
   warn(t) { this.msg = t; if (this.open) this.draw(); }
   visit(id, name) { if (!okChan(id)) return; this.chan = { id, name, kind: '' }; this.msg = ''; this.load(); }
   more() { const g = this.got.get(this.key()); if (!this.chan || !g?.next || g.wait) return; g.wait = true; this.ask(this.key(), { k: 'channel', c: this.chan.id, pt: g.next }); this.draw(); }
   ask(k, m) { const n = ++this.n; this.film.say(this.x, { a: 'find', ...m, n }); (this.asks ||= new Map()).set(n, k); setTimeout(() => { if (!this.asks.delete(n)) return; const g = this.got.get(k); if (g?.list) g.wait = false; else this.got.set(k, { err: 'down', at: 0 }); this.draw(); }, 12000); }
   key() { return this.chan ? 'channel|' + this.chan.id : this.tab + '|' + this.q.toLowerCase(); }
-  list() { return this.sourceList().filter(v=>!this.blocked(v.id)&&!(this.tab==='videos'&&!this.chan&&v.id===this.exclude)); }
+  candidates(){
+    return this.sourceList().filter(v=>!this.blocked(v.id)&&!(this.tab==='videos'&&!this.chan&&v.id===this.exclude));
+  }
+  list(){
+    return this.candidates().filter(v=>hosted(v.id)||(
+      this.playerCheck==='ok'&&this.videoChecks.get(v.id)?.state==='ok'&&!this.previewError(v.id)
+    ));
+  }
   sourceList() { if (this.chan) { const l = this.got.get(this.key())?.list || [], k = this.chan.kind; return l.filter((v) => k === 'live' ? v.live : k === 'shorts' ? !v.live && v.len <= 180 : k === 'videos' ? !v.live && v.len > 180 : true); } return this.tab === 'library' ? [...library.map((v) => ({ id: v.id, title: v.title, by: 'PFP Labs library' })), ...this.recent.filter((v) => imported(v.id)).map((v) => ({ ...v, by: 'Imported, kept for a day' }))] : this.tab === 'recent' ? this.recent : this.tab === 'saved' ? this.saved : this.got.get(this.key())?.list || []; }
   load() { const k = this.key(), own = !this.chan && OWN.includes(this.tab), g = this.got.get(k); if (!own && (!g || g.err || performance.now() - g.at > 9e5)) { this.got.set(k, { busy: true, at: performance.now() }); this.ask(k, this.chan ? { k: 'channel', c: this.chan.id } : { k: this.tab, q: this.q }); } this.draw(); }
   found(m) {
+    if(this.batch.has(m.n))return this.batch.get(m.n)(m);
     if(this.pending?.has(m.n))return this.pending.get(m.n)(m);
     const k = this.asks?.get(m.n); if (!k) return; this.asks.delete(m.n); const g = this.got.get(k), here = this.open && this.key() === k, list = (m.list || []).filter((v) => /^[\w-]{11}$/.test(v.id)).map((v) => ({ ...v, ch: okChan(v.ch) }));
+    for(const v of list)this.checked(v.id,m.unverified?'failed':'ok',m.unverified?30000:900000);
     if (g?.list && g.wait) { g.wait = false; if (!m.err) { const had = new Set(g.list.map((v) => v.id)); g.list.push(...list.filter((v) => !had.has(v.id))); g.next = m.next || ''; } if (here && !this.now) { const y = $('#tabgrid').scrollTop; this.draw(); $('#tabgrid').scrollTop = y; } return; }
     if (m.err === 'wait') { this.got.delete(k); setTimeout(() => { if (this.open && this.key() === k && !this.got.has(k)) this.load(); }, 800); return; } this.got.set(k, m.err ? { err: m.err, at: 0 } : { list, next: m.next || '', page: m.page, at: performance.now() }); if (here) this.draw();
   }
   draw() {
     if (this.now) return; const where = $('#tabwhere'), can = this.film.boss(this.x) && this.film.g.screen; where.hidden = !can; where.textContent = this.own ? 'Plays on: my tablet' : 'Plays on: big screen';
+    const videos=this.candidates().filter(v=>!hosted(v.id));
+    this.prepare(videos);
     for (const b of document.querySelectorAll('#tabtabs [data-tab]')) b.setAttribute('aria-pressed', String(!this.chan && b.dataset.tab === this.tab)); const grid = $('#tabgrid'), note = $('#tabnote'), list = this.list(), g = this.got.get(this.key()), ch = this.chan, own = !ch && OWN.includes(this.tab); grid.classList.toggle('tall', ch ? ch.kind === 'shorts' : this.tab === 'shorts'); $('#tabchan').hidden = !ch; $('#chanmore').hidden = !(ch && g?.next); $('#chanmore').textContent = g?.wait ? 'Loading...' : 'Show older videos'; if (ch) { const p = g?.page, pic = $('#chanpic'); $('#channame').textContent = p?.name || ch.name || 'Channel'; $('#chaninfo').textContent = p ? [p.subs ? short(p.subs) + ' subscribers' : '', p.count ? short(p.count) + ' videos' : ''].filter(Boolean).join(' - ') : ''; pic.hidden = !p?.pic; if (p?.pic && pic.src !== p.pic) pic.src = p.pic; for (const b of document.querySelectorAll('#chankinds [data-kind]')) b.setAttribute('aria-pressed', String(b.dataset.kind === ch.kind)); } this.clear(); grid.scrollTop = 0; note.textContent = this.msg ? this.msg : ch ? g?.busy ? 'Opening the channel...' : g?.err ? WHY[g.err] || WHY.down : list.length ? '' : ch.kind ? 'None in the newest videos.' + (g?.next ? ' Try older ones.' : '') : 'No videos here.' : this.tab === 'library' ? this.film.importing ? 'Importing your video. It starts by itself when it is ready.' : 'To import your own video, paste its link at the top. It must end in .mp4 or .webm, be 96 MB or less, and come from one of your own sites.' : own ? list.length ? '' : this.tab === 'recent' ? 'Videos you watch in the theater show up here.' : 'Press the star on a video to save it here.' : g?.busy ? 'Looking on YouTube...' : g?.err ? WHY[g.err] || WHY.down : list.length ? '' : 'Nothing found. Try other words.'; if(!list.length&&this.sourceList().some(v=>this.blocked(v.id)))note.textContent='Unavailable videos are hidden on this device for 24 hours.';
+    if(videos.length&&!this.msg){
+      const has=state=>videos.some(v=>this.videoChecks.get(v.id)?.state===state);
+      if(this.playerCheck==='failed')this.retryNotice('YouTube is unavailable here. Library videos still work.');
+      else if(this.playerCheck==='checking'||has('checking'))note.textContent='Checking video availabilityÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¦';
+      else if(has('failed'))this.retryNotice('Some videos could not be checked.');
+      else if(!list.length&&videos.some(v=>this.previewError(v.id)))this.retryNotice('No usable previews here.');
+      else if(!list.length)note.textContent='No playable videos here.';
+    }
     note.hidden = !note.textContent;
-    const saved = new Set(this.saved.map((v) => v.id)); for (const v of list) { const c = document.createElement('div'); c.className = 'tape'; c.dataset.id = v.id; const b = document.createElement('button'); b.className = 'pick'; b.setAttribute('aria-label', 'Play ' + v.title); const file = hosted(v.id)?.file, i = document.createElement(file ? 'video' : 'img'); if (file&&this.film.saver) { i.preload='none';i.setAttribute('aria-label',v.title);i.style.background='#19382b'; } else if (file) { i.muted = true; i.preload = 'metadata'; i.playsInline = true; i.tabIndex = -1; i.src = file + '#t=2'; } else { i.src = `https://i.ytimg.com/vi/${v.id}/${this.film.saver?'default':'mqdefault'}.jpg`; i.alt = ''; i.loading = 'lazy'; i.referrerPolicy = 'no-referrer'; } const l = document.createElement('span'); l.className = v.live ? 'len live' : 'len'; l.textContent = v.live ? 'LIVE' : v.len ? time(v.len) : ''; l.hidden = !l.textContent; const t = document.createElement('b'); t.textContent = v.title || v.id; const d = document.createElement('small'); d.textContent = [okChan(v.ch) ? '' : v.by, v.live && v.now ? short(v.now) + ' watching' : v.views ? short(v.views) + ' views' : ''].filter(Boolean).join(' - '); b.append(i, l, t, d); const s = document.createElement('button'); s.className = 'star'; const on = saved.has(v.id); s.textContent = on ? '\u2605' : '\u2606'; s.setAttribute('aria-pressed', String(on)); s.setAttribute('aria-label', (on ? 'Remove ' : 'Save ') + v.title); c.append(b); if (okChan(v.ch) && !ch) { const h = document.createElement('button'); h.className = 'chan'; h.textContent = v.by || 'Channel'; h.setAttribute('aria-label', 'Open channel ' + (v.by || '')); c.append(h); } if (!imported(v.id)) c.append(s); grid.append(c); }
+    const saved = new Set(this.saved.map((v) => v.id)); for (const v of list) { const c = document.createElement('div'); c.className = 'tape'; c.dataset.id = v.id; const b = document.createElement('button'); b.className = 'pick'; b.setAttribute('aria-label', 'Play ' + v.title); const file = hosted(v.id)?.file, i = document.createElement(file ? 'video' : 'img'); if (file&&this.film.saver) { i.preload='none';i.setAttribute('aria-label',v.title);i.style.background='#19382b'; } else if (file) { i.muted = true; i.preload = 'metadata'; i.playsInline = true; i.tabIndex = -1; i.src = file + '#t=2'; } const l = document.createElement('span'); l.className = v.live ? 'len live' : 'len'; l.textContent = v.live ? 'LIVE' : v.len ? time(v.len) : ''; l.hidden = !l.textContent; const t = document.createElement('b'); t.textContent = v.title || v.id; const d = document.createElement('small'); d.textContent = [okChan(v.ch) ? '' : v.by, v.live && v.now ? short(v.now) + ' watching' : v.views ? short(v.views) + ' views' : ''].filter(Boolean).join(' - '); b.append(i, l, t, d); const s = document.createElement('button'); s.className = 'star'; const on = saved.has(v.id); s.textContent = on ? '\u2605' : '\u2606'; s.setAttribute('aria-pressed', String(on)); s.setAttribute('aria-label', (on ? 'Remove ' : 'Save ') + v.title); c.append(b); if (okChan(v.ch) && !ch) { const h = document.createElement('button'); h.className = 'chan'; h.textContent = v.by || 'Channel'; h.setAttribute('aria-label', 'Open channel ' + (v.by || '')); c.append(h); } if (!imported(v.id)) c.append(s); if(!file)this.preview(c,i,v.id); grid.append(c); }
+    this.thumbObserver.observe(grid,{subtree:true,childList:true,attributes:true,attributeFilter:['src','srcset','hidden','style','class']});
   }
   prop() {
     if (this.g) return this.g.clone(); const g = this.g = new THREE.Group(), c = document.createElement('canvas'); c.width = 64; c.height = 44; const x = c.getContext('2d'); x.fillStyle = '#f4f4f4'; x.fillRect(0, 0, 64, 44); x.fillStyle = '#e02a2a'; x.fillRect(0, 0, 64, 7); x.fillStyle = '#fff'; x.fillRect(3, 2, 20, 3); ['#3f9cff', '#ffb02c', '#54b84a', '#b65ae0', '#ff6a5a', '#2fb8b0'].forEach((q, i) => { const a = 3 + i % 3 * 20, b = 10 + Math.floor(i / 3) * 17; x.fillStyle = q; x.fillRect(a, b, 18, 10); x.fillStyle = '#9a9a9a'; x.fillRect(a, b + 11, 14, 2); }); const t = new THREE.CanvasTexture(c); t.magFilter = THREE.NearestFilter; t.colorSpace = THREE.SRGBColorSpace; const body = new THREE.Mesh(new THREE.BoxGeometry(.46, .33, .024), new THREE.MeshLambertMaterial({ color: 0x23262e, flatShading: true })), face = new THREE.Mesh(new THREE.PlaneGeometry(.42, .29), new THREE.MeshBasicMaterial({ map: t, toneMapped: false })), cam = new THREE.Mesh(new THREE.BoxGeometry(.04, .04, .01), new THREE.MeshLambertMaterial({ color: 0x9aa4b2 })); face.position.z = .0135; cam.position.set(.18, .11, -.016); g.add(body, face, cam); g.traverse((o) => { o.userData.keep = true; }); return g;
