@@ -1,7 +1,7 @@
 import * as THREE from '../../lib/three.module.js';
 
 const N = 90, V = THREE.Vector3;
-function flame(c, r, h) { const g = new THREE.ConeGeometry(r, h, 10, 1, true).rotateX(Math.PI).translate(0, -h / 2, 0), m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: .8, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false, toneMapped: false })); return m; }
+function flame(c, r, h) { const g = new THREE.ConeGeometry(r, h, 10, 1, true).rotateX(Math.PI).translate(0, -h / 2, 0), m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ forceSinglePass: true, color: c, transparent: true, opacity: .8, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false, toneMapped: false })); return m; }
 export class Jets {
   constructor(scene, calm) {
     this.scene = scene; this.calm = calm; this.on = new Map(); const c = document.createElement('canvas'); c.width = c.height = 32; const x = c.getContext('2d'), g = x.createRadialGradient(16, 16, 1, 16, 16, 16); g.addColorStop(0, '#fff'); g.addColorStop(1, '#fff0'); x.fillStyle = g; x.fillRect(0, 0, 32, 32);

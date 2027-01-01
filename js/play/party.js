@@ -5,7 +5,7 @@ import { disco } from './sky.js';
 const beam = (r0, r1, h, c) => {
   const geo = new THREE.CylinderGeometry(r0, r1, h, 32, 1, true).translate(0, -h / 2, 0), n = geo.attributes.position, k = [];
   for (let i = 0; i < n.count; i++) { const v = n.getY(i) > -h / 2 ? 1 : .05; k.push(v, v, v); } geo.setAttribute('color', new THREE.Float32BufferAttribute(k, 3));
-  const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: c, vertexColors: true, transparent: true, opacity: .2, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false, toneMapped: false })); m.frustumCulled = false; return m;
+  const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ forceSinglePass: true, color: c, vertexColors: true, transparent: true, opacity: .2, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false, toneMapped: false })); m.frustumCulled = false; return m;
 };
 export class Party {
   constructor(scene, calm) {

@@ -59,6 +59,7 @@ export const REST_POSE = {
 };
 export const clonePose = (p) => JSON.parse(JSON.stringify(p));
 
+const books = {}, book = (url, read) => books[url] ||= fetch(url).then(read).catch((e) => { delete books[url]; throw e; });
 export class Gorilla {
   constructor() {
     this.root = new THREE.Group();
@@ -72,8 +73,8 @@ export class Gorilla {
 
   async load() {
     const [man, buf] = await Promise.all([
-      fetch(base + this.dir + 'manifest.json').then((r) => r.json()),
-      fetch(base + this.dir + this.bin).then((r) => r.arrayBuffer()),
+      book(base + this.dir + 'manifest.json', (r) => r.json()),
+      book(base + this.dir + this.bin, (r) => r.arrayBuffer()),
     ]);
     this.man = man;
     this.byId = new Map(man.items.map((i) => [i.id, i]));

@@ -2,7 +2,7 @@ import { cleanName, cleanChat, tidy, isBad, isStaff } from './names.js';
 export const MAX = 10, TICK = 80, NEAR = 1.15;
 export const KINDS = ['classic', 'bomb', 'lava', 'hide', 'prop'], LAVA = { wait: 7000, under: 3, speed: .1, more: .0022, touch: .3, over: 7000, gap: 2, hold: 15000, rise: 12, rest: 5 }, SHOW = 7400, ZERO = 45000, SIZES = [.45, 1, 1.9], DISCO = 40000, SLOW = { ms: 10000, rate: .4 }, HIDE = { space: 2.5, count: 20000, time: 150000, over: 8000 }, BOMB = { drop: 2400, most: 30000, step: 2500, least: 15000, stun: 650, safe: 1600, boom: 3600, over: 7500, spare: 8000 };
 export const HORROR = { space: 2.5, count: 12000, time: 100000, over: 8000 }, UFO = { lift: 3000, moon: 8000, back: 113000, lap: 35000, alive: 11, hearts: 3, down: 5000, mag: 12, spare: 36, most: 120, load: 1500, kill: 10, boss: 30, wave: 12, spark: 5000 };
-export const EVENTS = { meteor: { warn: 5000, ms: 40000 }, tornado: { warn: 5000, ms: 45000 }, fireworks: { warn: 4000, ms: 44000 }, tsunami: { warn: 8000, ms: 70000, full: true }, giant: { warn: 2500, ms: 50000 }, ufo: { warn: 5000, ms: 118000, full: true }, horror: { warn: 0, ms: 9e6, full: true }, boss: { warn: 5000, ms: 130000, full: true } };
+export const EVENTS = { meteor: { warn: 5000, ms: 40000 }, tornado: { warn: 6000, ms: 86000, full: true }, fireworks: { warn: 4000, ms: 44000 }, tsunami: { warn: 8000, ms: 70000, full: true }, giant: { warn: 2500, ms: 50000 }, ufo: { warn: 5000, ms: 118000, full: true }, horror: { warn: 0, ms: 9e6, full: true }, boss: { warn: 5000, ms: 130000, full: true } };
 export const wavesOf = (n) => n < 4 ? 3 : n < 7 ? 4 : 5;
 export const packOf = (wave, n) => 1 + wave + Math.round(n * (.8 + .4 * wave));
 export const huntOf = (mode) => mode === 'horror' ? HORROR : HIDE;
@@ -40,7 +40,7 @@ export class Room {
     if (this.size >= MAX) { send({ t: 'full' }); return 0; }
     const id = this.next++, names = new Set([...this.players.values()].map((p) => p.name.toLowerCase())), base = cleanName(hi.name, owner); let name = base;
     for (let i = 2; names.has(name.toLowerCase()); i++) name = base.slice(0, 10) + i;
-    const p = { id, name, owner: owner === true, quiet: owner === true && hi.quiet === true, look: cleanLook(hi.look), top: Number.isFinite(hi.top) ? Math.max(8, Math.min(60, hi.top)) : 20, send, hot: false, out: this.kind==='bomb'&&this.mode==='bomb'&&this.phase!=='over'&&this.blown>0||this.event?.kind==='tsunami'&&this.now()>this.event.at||this.mode==='lava'&&this.phase==='play'&&!!this.flood&&this.now()>this.flood.at||this.hiding&&this.phase==='play'&&this.now()>this.hideAt-huntOf(this.mode).time, fly: false, ice: false, mute: false, mod: false, prop: null, size: 1, wins: 0, tags: 0, best: 0, free: this.now(), lock: 0, safe: 0, s: null, st: 0, moved: this.now(), sus: 0, n: 0, nt: 0 };
+    const p = { id, name, owner: owner === true, quiet: owner === true && hi.quiet === true, look: cleanLook(hi.look), top: Number.isFinite(hi.top) ? Math.max(8, Math.min(60, hi.top)) : 20, send, hot: false, out: this.kind==='bomb'&&this.mode==='bomb'&&this.phase!=='over'&&this.blown>0||(this.event?.kind==='tsunami'||this.event?.kind==='tornado')&&this.now()>this.event.at||this.mode==='lava'&&this.phase==='play'&&!!this.flood&&this.now()>this.flood.at||this.hiding&&this.phase==='play'&&this.now()>this.hideAt-huntOf(this.mode).time, fly: false, ice: false, mute: false, mod: false, prop: null, size: 1, wins: 0, tags: 0, best: 0, free: this.now(), lock: 0, safe: 0, s: null, st: 0, moved: this.now(), sus: 0, n: 0, nt: 0 };
     this.players.set(id, p); send({ t: 'you', id, name, code: this.code, now: this.now() });
     if (this.modeFor() === this.mode && this.mode === 'infection') this.heat(p, 1500); 
     this.settle(); return id;
@@ -256,7 +256,7 @@ export class Room {
     }
     if (m.t === 'pew') return this.blast(p, m, t);
     if (m.t === 'reload') return this.reload(p, t);
-    if (m.t === 'drown') { if (this.event?.kind === 'tsunami' && !this.tided && t > this.event.at) this.lose(p, t); return; }
+    if (m.t === 'drown') { if ((this.event?.kind === 'tsunami' || this.event?.kind === 'tornado') && !this.tided && t > this.event.at) this.lose(p, t); return; }
     if (m.t === 'ow') return this.hurt(p, t);
     if (m.t === 's') {
       const s = m.s; if (!Array.isArray(s) || ![15,18].includes(s.length) || !s.every(num) || Math.abs(s[0]) > 60 || Math.abs(s[2]) > 60 || s[1] < -10 || s[1] > 65) return;
@@ -284,7 +284,7 @@ export class Room {
     this.cast({ t: 'chat', id, name: p.name, owner: p.owner && !p.quiet, mod: p.mod, text });
   }
   tick() {
-    const t = this.now(); if (this.event) { if (this.event.kind === 'boss') this.prowl(t); if (this.event?.kind === 'ufo') this.invade(t); if (this.event?.kind === 'tsunami') this.flooded(t); if (this.event && t > this.event.end) this.stop(); } if (this.slow && t > this.slow + SLOW.ms) this.drift(false); if (this.disco && t > this.disco) { this.disco = 0; this.cast({ t: 'disco', on: false }); this.roster(); } if (this.hiding && this.phase === 'play' && t > this.hideAt) { this.seek(true); this.roster(); } if (this.zero && t > this.zero) { this.zero = 0; this.cast({ t: 'zero', on: false }); this.roster(); } if (this.mode === 'lava' && t > this.shown) this.drown(); if (this.phase === 'over' && t > this.phaseT) { if (this.event?.kind === 'horror') this.stop(); else this.round(); } else if (this.mode === 'bomb' && this.phase === 'boom' && t > this.phaseT) this.light(); else if (this.mode === 'bomb' && this.phase === 'play' && t >= this.fuseAt) this.blow();
+    const t = this.now(); if (this.event) { if (this.event.kind === 'boss') this.prowl(t); if (this.event?.kind === 'ufo') this.invade(t); if (this.event?.kind === 'tsunami' || this.event?.kind === 'tornado') this.flooded(t); if (this.event && t > this.event.end) this.stop(); } if (this.slow && t > this.slow + SLOW.ms) this.drift(false); if (this.disco && t > this.disco) { this.disco = 0; this.cast({ t: 'disco', on: false }); this.roster(); } if (this.hiding && this.phase === 'play' && t > this.hideAt) { this.seek(true); this.roster(); } if (this.zero && t > this.zero) { this.zero = 0; this.cast({ t: 'zero', on: false }); this.roster(); } if (this.mode === 'lava' && t > this.shown) this.drown(); if (this.phase === 'over' && t > this.phaseT) { if (this.event?.kind === 'horror') this.stop(); else this.round(); } else if (this.mode === 'bomb' && this.phase === 'boom' && t > this.phaseT) this.light(); else if (this.mode === 'bomb' && this.phase === 'play' && t >= this.fuseAt) this.blow();
     const out = []; for (const p of this.players.values()) if (p.s && p.fresh) { out.push([p.id, ...p.s]); p.fresh = false; } if (out.length) this.cast({ t: 'snap', n: t, s: out });
     return [...this.players.values()].filter((p) => t - p.moved > (p.out ? 900000 : 300000)).map((p) => p.id);
   }

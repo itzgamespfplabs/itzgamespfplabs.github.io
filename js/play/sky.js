@@ -22,7 +22,7 @@ export async function makeSky(scene,sun){
   try{
     const [data,...maps]=await Promise.all([
       fetch(new URL('dome.bin',base)).then(r=>{if(!r.ok)throw Error('Missing sky dome');return r.arrayBuffer()}),
-      ...['sunrise','day','sunset','night'].map(name=>loader.loadAsync(new URL(name+'.png',base).href))
+      ...['sunrise','day','sunset','night'].map(name=>loader.loadAsync(new URL(name+'.webp',base).href))
     ]);
     textures=maps;
     for(const tex of maps){
