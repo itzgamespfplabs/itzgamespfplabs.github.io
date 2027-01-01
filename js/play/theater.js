@@ -26,7 +26,57 @@ let built; function hall() {
 export class Theater {
   constructor(show) { Object.assign(this, { show, map: hall(), g: null, inside: false, big: false, seat: -1, pick: 0, moved: 0, drag: false, cur: '', rate: 1, seekT: 0, stuck: 0, silent: false, trouble: '', ready: false, sig: '', dim: 0 }); this.map.face.onBeforeRender = (_, __, c) => this.cast(c); this.tab = new Tablet(this); this.vol = clamp(Number(localStorage.getItem('bb-film') ?? 60) || 0, 0, 100);
     $('#filmbox').onpointerdown = () => { $('#pause').hidden = true; };
-    $('#filmlink').oninput=()=>{ select.value=''; };
+    this.saver=localStorage.getItem('film-save')==='1';
+    const saver=$('#filmsave'), paint=()=>{
+      saver.setAttribute('aria-pressed',String(this.saver));
+      saver.textContent='Data saver '+(this.saver?'on':'off');
+      saver.title='360p where available, fewer previews. YouTube chooses quality automatically.';
+    };
+    paint();
+    saver.onclick=()=>{
+      this.saver=!this.saver;paint();localStorage.setItem('film-save',this.saver?'1':'0');
+      if(hosted(this.cur)?.low)this.restart();
+      if(this.tab.open&&!this.tab.now)this.tab.draw();
+    };
+    $('#filmretry').onclick=()=>{
+      if(!this.tap||!this.ready)return this.restart();
+      this.tap=false;this.tapped=true;this.stuck=0;this.player.playVideo();
+    };
+    $('#filmother').onclick=()=>this.tab.alternatives(this.cur,this.failedTitle||this.title||(this.picked?.id===this.cur?this.picked.title:''));
+  }
+  restart(){
+    if(!this.g?.screen||!this.g.id||this.off)return;
+    this.attempt=0;
+    this.load(this.g.id,spotOf(this.g,this.serverTime));
+  }
+  fail(code){
+    if(this.trouble||this.off||!this.g?.screen||this.cur!==this.g.id)return;
+    const match=library.find(v=>v.youtubeId===this.cur);
+    this.failedTitle=this.title||this.failedTitle;
+    this.ticket={};
+    if(match&&!this.backup){this.backup=true;return this.playFile(match,this.ticket)}
+    this.resetPlayer();
+    const why={2:'Invalid video link',100:'Video removed or private',101:'Creator disabled embedding',150:'Creator disabled embedding',153:'YouTube could not verify this site'};
+    if(!why[code]&&this.attempt<2){
+      this.retryAt=performance.now()+1500*++this.attempt;
+      this.trouble='Retrying playback';
+    }else this.trouble=why[code]||(hosted(this.cur)?'File expired or unsupported':'Player unavailable. Check Chrome or network settings.');
+  }
+  health(x){
+    const g=this.g, active=g.screen&&g.id, boss=this.boss(x), state=$('#filmstate');
+    const ok=!!(active&&this.ready&&!this.trouble&&!this.tap&&!this.waitAt&&this.started);
+    if(active&&this.report!==ok){
+      this.report=ok;this.say(x,{a:'loaded',v:g.id,rev:g.rev,ok});
+    }
+    const label=!active?'':this.tap?'Playback blocked':this.retryAt?'Retrying '+this.attempt+'/2':this.trouble|| (this.waitAt?'Buffering':this.done?'Finished':ok?(g.on?'Playing':'Paused'):'Loading');
+    if(state.textContent!==label)state.textContent=label;
+    state.dataset.kind=ok?'ok':this.trouble&&!this.retryAt?'bad':'wait';
+    const count=$('#filmcount'), text=active&&boss?(g.loaded||0)+'/'+(g.audience||x.people.size)+' loaded':'';
+    if(count.textContent!==text)count.textContent=text;
+    const retry=$('#filmretry');
+    retry.hidden=!active||!(this.tap||this.trouble);
+    retry.textContent=this.tap?'Tap to play':'Retry now';
+    $('#filmother').hidden=!active||!this.holds(x.mine)||!(this.trouble||this.waitAt);
   }
   take(m) { this.g = m; }
   youtube() { return youtube(); }
@@ -45,6 +95,7 @@ export class Theater {
     const o = [0, 1, 3].map((k) => { const i = k * 4, q = e[i + 3]; return [(e[i] + q) * w / 2, (q - e[i + 1]) * h / 2, 0, q]; }); if (this.wide !== PX) { this.wide = PX; el.style.width = PX + 'px'; el.style.height = PY + 'px'; this.player.setSize?.(PX, PY); } el.style.visibility = 'visible'; el.style.pointerEvents = this.big && !document.pointerLockElement ? 'auto' : 'none'; el.style.transform = `matrix3d(${[...o[0], ...o[1], 0, 0, 1, 0, ...o[2]].map((v) => v.toFixed(8)).join()})`;
   }
   resetPlayer() {
+    this.ticket=null;this.retryAt=this.waitAt=0;this.started=this.tap=this.tapped=false;
     clearTimeout(this.timeout);
     try { this.player?.destroy(); } catch {}
     this.player = null;
@@ -57,9 +108,10 @@ export class Theater {
   }
   playFile(item, ticket) {
     this.resetPlayer();
+    this.ticket=ticket;
     const v = document.createElement('video');
     v.playsInline = true;
-    v.preload = 'auto';
+    v.preload = this.saver?'metadata':'auto';
     v.volume = this.vol / 100;
     v.style.objectFit = 'contain';
     v.setAttribute('aria-label',item.title);
@@ -67,11 +119,13 @@ export class Theater {
     this.title = item.title;
     v.onloadedmetadata = () => {
       if (!current()) return;
+      clearTimeout(this.timeout);
       this.ready = true;
       this.len = v.duration;
       v.currentTime = Math.min(v.duration, spotOf(this.g, this.serverTime));
     };
-    v.onerror = () => { if (current()) this.trouble = 'This video did not load. Pick another one'; };
+    v.onerror = () => { if(current())this.fail(); };
+    this.timeout=setTimeout(()=>{if(current()&&!this.ready)this.fail()},12000);
     this.player = {
       getPlayerState: () => v.ended ? 0 : v.paused ? 2 : v.readyState < 3 ? 3 : 1,
       getCurrentTime: () => v.currentTime, getDuration: () => v.duration,
@@ -79,7 +133,7 @@ export class Theater {
       playVideo: () => v.play().catch(e => {
         if (current() && e.name === 'NotAllowedError' && !v.muted) {
           this.silent = v.muted = true;
-          v.play().catch(()=>{});
+          v.play().catch(()=>{if(current())this.tap=true});
         }
       }),
       pauseVideo: () => v.pause(), seekTo: t => { v.currentTime = Math.min(v.duration,Math.max(0,t)); },
@@ -89,7 +143,7 @@ export class Theater {
       destroy: () => { v.onloadedmetadata = v.onerror = null; v.pause(); v.removeAttribute('src'); v.load(); }
     };
     $('#film').replaceChildren(v);
-    v.src = item.file;
+    v.src = this.saver&&item.low||item.file;
   }
   async load(id, from) {
     this.resetPlayer();
@@ -98,14 +152,7 @@ export class Theater {
     const item = hosted(id);
     if (item) return this.playFile(item,ticket);
     const current = () => !this.off && this.ticket === ticket && this.g?.id === id;
-    const fallback = () => {
-      if (!current()) return;
-      const match = library.find(v => v.youtubeId === id);
-      this.ticket = {};
-      if (match) return this.playFile(match,this.ticket);
-      this.resetPlayer();
-      this.trouble = 'YouTube did not open this video. Try another one, or the Library';
-    };
+    const fallback = e => { if(current())this.fail(e?.data); };
     const YT = await youtube();
     if (!current()) return;
     if (!YT) return fallback();
@@ -121,16 +168,29 @@ export class Theater {
             this.ready = true;
             e.target.setVolume(this.vol);
           },
+          onAutoplayBlocked:()=>{if(current()&&this.g.on){if(this.tapped)this.fail();else this.tap=true}},
           onError:fallback
         }
       });
     } catch { fallback(); }
   }
   sync(x) {
-    const f = this.g, p = this.player; this.serverTime = x.now; if (!f.screen) { if (this.cur) { this.resetPlayer(); this.cur = ''; } return; } if (!f.id) return; const want = spotOf(f, x.now); if (f.id !== this.cur) return this.load(f.id, want); if (!this.ready || this.trouble) return; const loud = this.tab.now ? 0 : this.vol; if (this.loud !== loud) { this.loud = loud; p.setVolume(loud); } const st = p.getPlayerState(), at = p.getCurrentTime() || 0, len = p.getDuration() || 0, d = at - want, now = performance.now(), data = p.getVideoData?.() || {}; this.len = len; this.title = data.title || ''; if (this.title && (data.video_id === f.id || hosted(f.id)) && this.noted !== f.id) { this.noted = f.id; this.tab.seen({ id: f.id, title: this.title, by: data.author || '', len: data.isLive ? 0 : Math.round(len), live: !!data.isLive }); } if (data.video_id && data.video_id !== f.id) return; const rate = (r) => { if (this.rate !== r) { this.rate = r; p.setPlaybackRate(r); } };
-    if (len && !data.isLive && want >= len - .4) { if (st === 1) p.pauseVideo(); this.done = true; return; } this.done = false;
+    const f = this.g, p = this.player; this.serverTime = x.now; if (!f.screen) { if (this.cur) { this.resetPlayer(); this.cur = ''; } return; } if (!f.id) return; const want = spotOf(f, x.now); if(f.id!==this.cur||f.rev!==this.revision){
+      this.revision=f.rev;this.report=false;this.failedTitle='';this.backup=false;this.noted='';return this.restart();
+    }
+    if(this.retryAt&&performance.now()>=this.retryAt)return this.load(f.id,want);
+     if (!this.ready || this.trouble) return; const loud = this.tab.now ? 0 : this.vol; if (this.loud !== loud) { this.loud = loud; p.setVolume(loud); } const st = p.getPlayerState(), at = p.getCurrentTime() || 0, len = p.getDuration() || 0, d = at - want, now = performance.now(), data = p.getVideoData?.() || {}; this.len = len; this.title = data.title || ''; if (this.title && (data.video_id === f.id || hosted(f.id)) && this.noted !== f.id) { this.noted = f.id; this.tab.seen({ id: f.id, title: this.title, by: data.author || '', len: data.isLive ? 0 : Math.round(len), live: !!data.isLive }); } if (data.video_id && data.video_id !== f.id) return; const rate = (r) => { if (this.rate !== r) { this.rate = r; p.setPlaybackRate(r); } };
+    if(st===1){if(this.waitAt)this.seekT=0;this.tap=false;this.started=true;this.waitAt=0}
+    if(!f.on||x.now<f.at){this.waitAt=0;this.tap=false}
+    if (len && !data.isLive && want >= len - .4) { this.waitAt=0; if (st === 1) p.pauseVideo(); this.done = true; return; } this.done = false;
     if (!f.on || x.now < f.at) { if (st === 1 || st === 3) p.pauseVideo(); rate(1); if (!data.isLive && Math.abs(d) > .4 && now > this.seekT) { this.seekT = now + 1500; p.seekTo(want, true); } return; }
-    if (st !== 1 && st !== 3) { p.playVideo(); if (++this.stuck > 7 && !this.silent) { this.silent = true; p.mute(); p.playVideo(); } return; } if (st !== 1) return; this.stuck = 0; if (data.isLive) return; if (Math.abs(d) > 1.1) { if (now > this.seekT) { this.seekT = now + 2600; rate(1); p.seekTo(want + (this.lag || .15), true); } } else if (Math.abs(d) > .22) rate(d > 0 ? .75 : 1.25); else if (Math.abs(d) < .09) rate(1); this.drift = d;
+    if(this.tap)return;
+    if(st===3){
+      this.waitAt ||= now;
+      if(now-this.waitAt>12000)this.fail();
+      return;
+    }
+    if (st !== 1) { if(this.stuck>13){if(this.tapped)this.fail();else this.tap=true;return} p.playVideo(); if (++this.stuck > 7 && !this.silent) { this.silent = true; p.mute(); p.playVideo(); } return; } if (st !== 1) return; this.stuck = 0; if (data.isLive) return; if (Math.abs(d) > 1.1) { if (now > this.seekT) { this.seekT = now + 2600; rate(1); p.seekTo(want + (this.lag || .15), true); } } else if (Math.abs(d) > .22) rate(d > 0 ? .75 : 1.25); else if (Math.abs(d) < .09) rate(1); this.drift = d;
   }
   seatMap(x) { const box = $('#filmseats'); if (!box.childElementCount) { for (let i = 0; i < SEATS; i++) { const b = document.createElement('button'); b.dataset.n = i; if (i % COLS === COLS / 2) b.className = 'aisle'; box.append(b); } } box.onclick = (e) => { const b = e.target.closest('button'); if (!b) return; b.blur(); const n = Number(b.dataset.n), who = this.g.seats.find((s) => s[1] === n)?.[0] || 0, own = x.people.get(x.mine)?.owner; if (own && this.pick) { this.say(x, { a: 'move', id: this.pick, n }); this.pick = 0; } else if (own && who && who !== x.mine) this.pick = who; else if (!who) this.say(x, { a: 'sit', n }); this.sig = ''; }; $('#filmfolk').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; b.blur(); const id = Number(b.dataset.id); this.pick = this.pick === id ? 0 : id; this.sig = ''; }; }
   open(x, text) {
@@ -149,13 +209,13 @@ export class Theater {
   send(x) { const box = $('#filmlink'); if (!this.open(x, box.value)) return x.tell('Paste a YouTube, MP4 or WebM link, or open the tablet'); box.value = ''; box.blur(); }
   volume(v) { this.vol = clamp(Number(v) || 0, 0, 100); localStorage.setItem('bb-film', this.vol); if (this.ready) { this.loud = null; if (this.vol && this.player.isMuted()) { this.player.unMute(); this.silent = false; } } }
   panel(x) {
-    const g = this.g, own = !!x.people.get(x.mine)?.owner, boss = this.boss(x), hide = (q, v) => { const e = $(q); if (e.hidden !== v) e.hidden = v; }, set = (q, t) => { const e = $(q); if (e.textContent !== t) e.textContent = t; }, name = (id) => id === x.mine ? 'You' : x.people.get(id)?.name || 'Nobody', want = spotOf(g, x.now), now = this.len ? Math.min(want, this.len) : want; set('#filmboss', boss ? 'You have the remote' : `${name(g.boss)} has the remote`); hide('#filmpick', !boss || !g.screen); const has = this.holds(x.mine); hide('#filmtab', !has); if (!has && this.tab.open) { this.tab.show(false); x.tell('Your tablet was turned off'); } if (has && !this.had && !boss) { x.say('You got a tablet!'); x.tell('Press Q to open your tablet'); } this.had = has; const run = own || boss, pal = this.pick && this.holds(this.pick); hide('#filmtabs', !run); set('#filmall', g.every || [...x.people.keys()].every((id) => this.holds(id)) ? 'All tablets off' : 'Tablets for everyone'); hide('#filmone', !this.pick || this.pick === g.boss); set('#filmone', pal ? `Take ${name(this.pick)}'s tablet` : `Give ${name(this.pick)} a tablet`); set('#filmscreen', g.screen ? 'Big screen: on' : 'Big screen: off'); $('#filmscreen').setAttribute('aria-pressed', String(g.screen)); if (this.tab.open && this.sawScreen !== g.screen && !this.tab.now) this.tab.draw(); this.sawScreen = g.screen; if (this.importing && (g.id !== this.importing.was || performance.now() > this.importing.until)) { this.importing = null; if (this.tab.open) this.tab.draw(); } hide('#filmkeys', !boss || !g.id || !g.screen); hide('#filmtake', !own || boss); hide('#filmgive', !own || !boss && !this.pick); set('#filmgive', this.pick ? `Give ${name(this.pick)} the remote` : 'Give it back'); hide('#filmclose', !(own || boss)); hide('#filmfolk', !run); set('#filmplay', g.on ? 'Pause' : 'Play'); set('#filmname', !g.screen ? 'The big screen is off' : this.importing ? 'Importing your video...' : this.trouble || (g.id ? this.title || 'Loading the video' : boss ? 'Choose a library video or paste a YouTube link' : 'Waiting for a video')); set('#filmtime', g.id && g.screen ? `${clock(now)}${this.len ? ' / ' + clock(this.len) : ''}` : ''); hide('#filmbar', !g.id || !g.screen); const bar = $('#filmbar'); bar.disabled = !boss; bar.max = this.len || 1; if (!this.drag) bar.value = now; hide('#filmsound', !this.silent); set('#filmsit', this.seat >= 0 ? 'Stand up (E)' : 'Sit down (E)'); set('#filmbig', this.big ? 'Small view' : 'Big view'); $('#filmbox').classList.toggle('mini', this.big); set('#filmtip', this.pick ? own ? `Pick a seat or a tablet for ${name(this.pick)}` : `Give or take a tablet for ${name(this.pick)}` : own ? 'Click someone, then a seat, to move them' : 'Click an empty seat to sit there');
+    const g = this.g, own = !!x.people.get(x.mine)?.owner, boss = this.boss(x), hide = (q, v) => { const e = $(q); if (e.hidden !== v) e.hidden = v; }, set = (q, t) => { const e = $(q); if (e.textContent !== t) e.textContent = t; }, name = (id) => id === x.mine ? 'You' : x.people.get(id)?.name || 'Nobody', want = spotOf(g, x.now), now = this.len ? Math.min(want, this.len) : want; set('#filmboss', boss ? 'You have the remote' : `${name(g.boss)} has the remote`); hide('#filmpick', !boss || !g.screen); const has = this.holds(x.mine); hide('#filmtab', !has); if (!has && this.tab.open) { this.tab.show(false); x.tell('Your tablet was turned off'); } if (has && !this.had && !boss) { x.say('You got a tablet!'); x.tell('Press Q to open your tablet'); } this.had = has; const run = own || boss, pal = this.pick && this.holds(this.pick); hide('#filmtabs', !run); set('#filmall', g.every || [...x.people.keys()].every((id) => this.holds(id)) ? 'All tablets off' : 'Tablets for everyone'); hide('#filmone', !this.pick || this.pick === g.boss); set('#filmone', pal ? `Take ${name(this.pick)}'s tablet` : `Give ${name(this.pick)} a tablet`); set('#filmscreen', g.screen ? 'Big screen: on' : 'Big screen: off'); $('#filmscreen').setAttribute('aria-pressed', String(g.screen)); if (this.tab.open && this.sawScreen !== g.screen && !this.tab.now) this.tab.draw(); this.sawScreen = g.screen; if (this.importing && (g.id !== this.importing.was || performance.now() > this.importing.until)) { this.importing = null; if (this.tab.open) this.tab.draw(); } hide('#filmkeys', !boss || !g.id || !g.screen); hide('#filmtake', !own || boss); hide('#filmgive', !own || !boss && !this.pick); set('#filmgive', this.pick ? `Give ${name(this.pick)} the remote` : 'Give it back'); hide('#filmclose', !(own || boss)); hide('#filmfolk', !run); set('#filmplay', g.on ? 'Pause' : 'Play'); set('#filmname', !g.screen ? 'The big screen is off' : this.importing ? 'Importing your video...' : this.trouble ? 'Try another video or the Library' : (g.id ? this.title || 'Loading the video' : boss ? 'Choose a library video or paste a YouTube link' : 'Waiting for a video')); set('#filmtime', g.id && g.screen ? `${clock(now)}${this.len ? ' / ' + clock(this.len) : ''}` : ''); hide('#filmbar', !g.id || !g.screen); const bar = $('#filmbar'); bar.disabled = !boss; bar.max = this.len || 1; if (!this.drag) bar.value = now; hide('#filmsound', !this.silent); set('#filmsit', this.seat >= 0 ? 'Stand up (E)' : 'Sit down (E)'); set('#filmbig', this.big ? 'Small view' : 'Big view'); $('#filmbox').classList.toggle('mini', this.big); set('#filmtip', this.pick ? own ? `Pick a seat or a tablet for ${name(this.pick)}` : `Give or take a tablet for ${name(this.pick)}` : own ? 'Click someone, then a seat, to move them' : 'Click an empty seat to sit there');
     const sig = JSON.stringify([g.seats, g.tabs, g.boss, this.pick, [...x.people.values()].map((p) => [p.id, p.name, p.color])]); if (sig === this.sig) return; this.sig = sig; const by = new Map(g.seats.map(([id, n]) => [n, id])); if (this.pick && !x.people.has(this.pick)) this.pick = 0; for (const b of $('#filmseats').children) { const id = by.get(Number(b.dataset.n)), p = id && x.people.get(id); b.style.background = p ? '#' + (p.color & 0xffffff).toString(16).padStart(6, '0') : ''; b.classList.toggle('me', id === x.mine); b.classList.toggle('on', !!id && id === this.pick); const s = seatAt(Number(b.dataset.n)), t = `Row ${s.row + 1} seat ${s.col + 1}${p ? ', ' + p.name : ''}`; b.title = t; b.setAttribute('aria-label', t); } if (run) { const box = $('#filmfolk'); box.textContent = ''; for (const p of x.people.values()) { const b = document.createElement('button'); b.className = 'key small'; b.dataset.id = p.id; b.textContent = p.id === x.mine ? 'You' : p.name; b.classList.toggle('tabbed', this.holds(p.id)); if (this.holds(p.id)) b.title = 'Has a tablet'; b.setAttribute('aria-pressed', String(p.id === this.pick)); box.append(b); } }
   }
   update(s, dt, x) {
     x.white(Math.max(0, 1 - Math.abs(s - .5) / .45)); if (s < .5 || !x.body || !this.g) return; if (!this.inside) { this.enter(x); x.tell('Press Esc to free your mouse and use the seat map'); } const n = this.mySeat(x), b = x.body; if (n !== this.seat) this.place(x, n); this.show.hold = this.seat >= 0;
     if (this.seat >= 0) { const q = seatAt(this.seat), a = x.axes(), go = Math.abs(a.f) + Math.abs(a.r) > .3 || a.jump; b.p.x = q.x; b.p.y = q.y + .86; b.p.z = q.z - .02; b.v.x = b.v.y = b.v.z = 0; b.yaw = Math.PI; b.mode = 'ground'; b.juke = b.slide = b.beat = null; if (!go) this.free = true; else if (this.free && x.now - this.sat > 500) { this.free = false; this.say(x, { a: 'stand' }); } }
     this.held = []; this.tab.x = x; const seats = new Map(this.g.seats); for (const o of x.people.values()) { const e = o.bandit, q = o.id === x.mine ? b : o.s; if (!e || !q) continue; this.held.push(e); const n = seats.get(o.id), at = n === undefined ? null : seatAt(n); e.court = at && Math.hypot(q.p.x - at.x, q.p.z - at.z) < .5 ? { kind: 'seat', k: 0 } : null; if (e.court) e.root.rotation.set(0, Math.PI, 0); if (this.holds(o.id)) { const calm = !!e.court || Math.hypot(q.v.x, q.v.z) < .25 && q.mode === 'ground' && !q.emote; if (calm) e.court = { kind: e.court ? 'seat' : 'tab', k: 0, tab: true }; this.tab.hold(o.id, e.root, e.root.rotation.y, calm && e.root.visible, e.rig); } } this.tab.sweep();
-    this.map.card.visible = !(this.cur && this.ready && !this.trouble); this.dim += ((this.g.on && this.g.id && this.g.screen && !this.done ? 1 : 0) - this.dim) * Math.min(1, dt * 1.3); this.show.dark = this.dim * .5; this.map.lights(this.dim); this.tickT = (this.tickT || 0) - dt; if (this.tickT <= 0) { this.tickT = .3; try { this.sync(x); } catch {} this.panel(x); }
+    this.map.card.visible = !(this.cur && this.ready && !this.trouble); this.dim += ((this.g.on && this.g.id && this.g.screen && !this.done ? 1 : 0) - this.dim) * Math.min(1, dt * 1.3); this.show.dark = this.dim * .5; this.map.lights(this.dim); this.tickT = (this.tickT || 0) - dt; if (this.tickT <= 0) { this.tickT = .3; try { this.sync(x); } catch {} this.health(x); this.panel(x); }
   }
 }
