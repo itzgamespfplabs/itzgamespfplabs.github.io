@@ -14,22 +14,25 @@ export const videoOf = (text) => { const t = String(text || '').trim().slice(0, 
 export const spotOf = (f, t) => f.on ? f.pos + Math.max(0, t - f.at) / 1000 : f.pos;
 const GOOD = [2, 1, 3, 4, 0].flatMap((r) => [5, 6, 4, 7, 3, 8, 2, 9, 1, 10, 0, 11].map((c) => r * COLS + c));
 export class Film {
-  constructor(room, by) { Object.assign(this, { room, by, chief: 0, id: '', on: false, pos: 0, at: 0, seats: new Map(), met: new Set() }); this.assign(); }
+  constructor(room, by) { Object.assign(this, { room, by, chief: 0, id: '', on: false, pos: 0, at: 0, seats: new Map(), met: new Set(), tabs: new Set(), every: false, screen: true }); this.assign(); }
   get boss() { const has = (id) => this.room.players.has(id); return has(this.chief) ? this.chief : this.room.host || (has(this.by) ? this.by : [...this.room.players.values()].find((p) => p.owner)?.id || 0); }
-  view() { return { id: this.id, on: this.on, pos: this.pos, at: this.at, boss: this.boss, seats: [...this.seats] }; }
+  view() { return { id: this.id, on: this.on, pos: this.pos, at: this.at, boss: this.boss, seats: [...this.seats], tabs: [...this.tabs], every: this.every, screen: this.screen }; }
+  holds(id) { return id === this.boss || this.tabs.has(id); }
   push() { this.room.cast({ t: 'film', ...this.view() }); }
   who(n) { for (const [id, s] of this.seats) if (s === n) return id; return 0; }
-  assign() { let news = false; for (const id of [...this.met]) if (!this.room.players.has(id)) { this.met.delete(id); this.seats.delete(id); news = true; } for (const id of this.room.players.keys()) if (!this.met.has(id)) { this.met.add(id); const n = GOOD.find((s) => !this.who(s)); if (n !== undefined) this.seats.set(id, n); news = true; } return news; }
+  assign() { let news = false; for (const id of [...this.met]) if (!this.room.players.has(id)) { this.met.delete(id); this.seats.delete(id); this.tabs.delete(id); news = true; } for (const id of this.room.players.keys()) if (!this.met.has(id)) { this.met.add(id); if (this.every) this.tabs.add(id); const n = GOOD.find((s) => !this.who(s)); if (n !== undefined) this.seats.set(id, n); news = true; } return news; }
   tick(t) { for (const p of this.room.players.values()) p.moved = t; if (this.assign() || this.boss !== this.told) { this.told = this.boss; this.push(); } }
   hear(p, m, t) {
     const seat = Number.isInteger(m.n) && m.n >= 0 && m.n < SEATS ? m.n : -1;
     if (m.a === 'sit') { if (seat < 0 || this.who(seat)) return; this.seats.set(p.id, seat); return this.push(); }
     if (m.a === 'stand') { if (this.seats.delete(p.id)) this.push(); return; }
     if (m.a === 'move') { if (!p.owner || seat < 0 || !this.room.players.has(m.id)) return; const other = this.who(seat), old = this.seats.get(m.id); if (other && other !== m.id) { if (old === undefined) this.seats.delete(other); else this.seats.set(other, old); } this.seats.set(m.id, seat); return this.push(); }
+    if (m.a === 'tabs') { if (!p.owner && p.id !== this.boss) return; const on = m.on === true; if (m.all === true) { this.every = on; this.tabs = new Set(on ? this.room.players.keys() : []); } else { const q = this.room.players.get(m.id); if (!q) return; if (on) this.tabs.add(q.id); else { this.tabs.delete(q.id); this.every = false; } } return this.push(); }
+    if (m.a === 'screen') { if (!p.owner && p.id !== this.boss) return; const on = m.on === true; if (on === this.screen) return; if (!on) { this.was = this.on; this.pos = spotOf(this, t); this.on = false; } else if (this.was && this.id) this.on = true; this.at = t; this.screen = on; return this.push(); }
     if (m.a === 'take') { if (!p.owner) return; this.chief = p.id; return this.push(); }
     if (m.a === 'give') { if (!p.owner) return; this.chief = this.room.players.has(m.id) ? m.id : 0; return this.push(); }
     if (p.id !== this.boss) return; const set = (pos, on, at = t) => { this.pos = Math.round(clamp(pos, 0, FILM.most) * 1000) / 1000; this.on = on; this.at = at; this.push(); };
-    if (m.a === 'pick') { const v = typeof m.v === 'string' && (/^[\w-]{11}$/.test(m.v) || hosted(m.v)) ? m.v : ''; if (!v || t < (this.next || 0)) return; this.next = t + 800; this.id = v; return set(Number.isFinite(m.pos) ? m.pos : 0, true, t + FILM.lead); }
+    if (!this.screen) return; if (m.a === 'pick') { const v = typeof m.v === 'string' && (/^[\w-]{11}$/.test(m.v) || hosted(m.v)) ? m.v : ''; if (!v || t < (this.next || 0)) return; this.next = t + 800; this.id = v; return set(Number.isFinite(m.pos) ? m.pos : 0, true, t + FILM.lead); }
     if (!this.id) return; if (m.a === 'play') return this.on ? undefined : set(this.pos, true); if (m.a === 'pause') return this.on ? set(spotOf(this, t), false) : undefined; if (m.a === 'seek' && Number.isFinite(m.pos)) return set(m.pos, this.on);
   }
 }

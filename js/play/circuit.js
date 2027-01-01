@@ -132,7 +132,17 @@ export function holidayProps(group,pines,presents,snowmen,cords,bulbs){
           part.matrixWorldNeedsUpdate=true;
           part.userData.keep=true;
           part.receiveShadow=true;
-          group.add(part);
+          if(m.name==='Baubles'){
+            const lod=new THREE.LOD();
+            lod.matrixAutoUpdate=false;
+            lod.matrix.copy(matrix);
+            lod.matrixWorldNeedsUpdate=true;
+            part.matrix.identity();
+            lod.userData.keep=true;
+            lod.addLevel(part,0);
+            lod.addLevel(new THREE.Object3D(),38);
+            group.add(lod);
+          }else group.add(part);
         }
         return;
       }
