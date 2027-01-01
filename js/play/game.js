@@ -364,11 +364,46 @@ function showBoss(on){
   if(on&&(state!=='play'||!rank()))return;
   if(on===bossOpen)return;
   bossOpen=on;$('#boss').hidden=!on;
+  if(!on)dailyPanel.open=false;
   if(on){clearInput();drawBoss();document.exitPointerLock?.()}
   else{typedAt=performance.now();document.activeElement?.blur();if(state==='play'&&!touchy)lockMouse()}
 }
+const dailyPanel=el('details',{}),dailyTitle=el('summary',{textContent:'Daily players'}),dailyBody=el('div',{});
+dailyPanel.style.cssText='flex:none;background:#10231a;border-radius:8px;padding:10px 12px;color:#fff4d1';
+dailyTitle.style.cssText='cursor:pointer;color:#ffce49;font-size:18px';
+dailyPanel.append(dailyTitle,dailyBody);
+$('#boss header').after(dailyPanel);
+let dailyTimer;
+function loadDaily(){
+  if(!bossOpen||rank()!==2||!dailyPanel.open)return;
+  dailyBody.textContent='Loading…';
+  clearTimeout(dailyTimer);
+  dailyTimer=setTimeout(()=>dailyBody.textContent='Could not load. Reopen to retry.',8000);
+  link?.send({t:'daily'});
+}
+dailyPanel.ontoggle=loadDaily;
+function showDaily(rows){
+  clearTimeout(dailyTimer);
+  if(!rows){dailyBody.textContent='Could not load. Reopen to retry.';return}
+  dailyBody.replaceChildren();
+  const wrap=el('div',{}),table=el('table',{});
+  wrap.style.cssText='overflow:auto;max-height:210px;margin:10px 0';
+  table.style.cssText='font:13px system-ui;width:100%;text-align:right;border-collapse:collapse;font-variant-numeric:tabular-nums';
+  for(const [i,row] of [['UTC','All','Main','GitHub','Pages','StaticHost'],...rows].entries()){
+    const tr=table.insertRow();
+    for(const [j,value] of row.entries()){
+      const cell=tr.insertCell();
+      cell.textContent=value;
+      cell.style.cssText='padding:6px 4px;white-space:nowrap;border-bottom:1px solid #ffffff20;'+(!j?'text-align:left;':'')+(!i?'position:sticky;top:0;background:#234632;':'')+(j===1?'color:#ffce49;font-weight:bold':'');
+    }
+  }
+  wrap.append(table);
+  dailyBody.append(wrap,el('small',{textContent:'Up to 30 days. Counts browsers joining a room. Switching sites or devices can count twice. Today is still in progress.'}));
+}
 function drawBoss(){
   const boss=rank(),top=boss===2;
+  dailyPanel.hidden=!top;
+  if(!top){dailyPanel.open=false;dailyBody.replaceChildren()}
   $('#bossopen').hidden=!boss;$('#boss').classList.toggle('helper',boss===1);$('#bossopen').textContent=$('#boss header b').textContent=top?'Owner menu':'Mod menu';$('#boss').setAttribute('aria-label',top?'Owner menu':'Mod menu');
   if(!top&&body&&!wings)body.soar=false;
   if(!boss){if(bossOpen)showBoss(false);return}
@@ -527,6 +562,7 @@ function on(m) {
   }
   if(m.t==='note'){if(bossOpen)note(String(m.text));return line(String(m.text))}
   if(m.t==='kicked')return quit(m.ban?banText(m.until):'You were kicked from the room.');
+  if(m.t==='daily'){if(rank()===2)showDaily(m.rows);return}
   if(m.t==='owner'){
     if(m.ok&&tryKey)localStorage.setItem('bb-owner',tryKey);
     if(m.ok&&localStorage.getItem('bb-quiet')==='1')link?.send({t:'badge',on:false});
