@@ -85,10 +85,31 @@ function branchIndex(radius){
   }
   return tiles;
 }
+let missing=0,version=0;const swept=new Map(),boughs=new WeakMap();
+const alive=list=>{
+  if(!missing||!list.length)return list;
+  let e=boughs.get(list);
+  if(!e||e.v!==version)boughs.set(list,e={v:version,list:list.filter(c=>!c.gone)});
+  return e.list;
+};
 export function localBranches(x,z,radius){
-  if(!branchTiles.length||radius>12)return branches;
+  if(!branchTiles.length||radius>12)return alive(branches);
   const tiles=branchTiles[radius<=2?0:radius<=6.5?1:2];
-  return tiles.get(Math.floor(x/4)*256+Math.floor(z/4))||NONE;
+  return alive(tiles.get(Math.floor(x/4)*256+Math.floor(z/4))||NONE);
+}
+export function lift(boxes,pad=.14){
+  const taken=[];
+  for(const b of boxes){
+    for(const c of inRegion(b.min,b.max,pad)){
+      if(c.gone)continue;
+      const m=c.t==='tri'?[(c.x0+c.x1)/2,(c.y0+c.y1)/2,(c.z0+c.z1)/2]:c.t==='c'?[0,1,2].map(i=>(c.a[i]+c.b[i])/2):c.c;
+      if(m[0]<b.min.x-pad||m[0]>b.max.x+pad||m[1]<b.min.y-pad||m[1]>b.max.y+pad||m[2]<b.min.z-pad||m[2]>b.max.z+pad)continue;
+      if(c.t==='tri'&&!c.sensor&&Math.abs(c.n.y)>.6&&c.y1<b.min.y+.1)continue;
+      c.gone=true;taken.push(c);
+    }
+  }
+  if(taken.length){missing+=taken.length;version++}
+  return()=>{if(!taken.length)return;for(const c of taken)c.gone=false;missing-=taken.length;version++;taken.length=0};
 }
 function index(){
   centers=null;
@@ -167,6 +188,14 @@ export function* inRegion(min,max,pad){
 }
 function still(x,z,y){
   const cell=key(x,z),all=grid.get(cell)||NONE;
+  if(missing&&!away){
+    let e=swept.get(cell);
+    if(!e||e.v!==version||e.all!==all)swept.set(cell,e={v:version,all,list:all.filter(c=>!c.gone),levels:new Map()});
+    if(e.list.length<480||y===undefined)return e.list;
+    const n=Math.floor(y/2);let part=e.levels.get(n);
+    if(!part)e.levels.set(n,part=e.list.filter(c=>c.t!=='tri'||c.y0<=n*2+3.2&&c.y1>=n*2-1.2));
+    return part;
+  }
   if(all.length<480||y===undefined)return all;
   const level=Math.floor(y/2),k=cell*128+level;
   let slice=layers.get(k);

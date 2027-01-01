@@ -42,7 +42,7 @@ export class Wreck {
       const r0 = Math.hypot(b.at[0] - p.x, b.at[1] - p.z), home = run < 1 && r0 > 3 ? Math.min(4.2, r0 * .2) / r0 : 0;
       if (wet) { const k = Math.min(1, dt * 2.2 * b.lag); b.v.x += ((b.at[0] - p.x) * home + dx * run + Math.sin(s * .3 + b.ph) * .5 - b.v.x) * k; b.v.z += ((b.at[1] - p.z) * home + dz * run + Math.cos(s * .27 + b.ph) * .5 - b.v.z) * k; b.v.y += ((y - p.y) * 5 - b.v.y) * Math.min(1, dt * 6); b.spin.multiplyScalar(1 - Math.min(1, dt * 1.8)); q.setFromAxisAngle(UP, b.ph + s * b.turn).multiply(b.flat); b.g.quaternion.slerp(q, Math.min(1, dt * 1.3 * b.lag)); }
       else { b.v.y -= 15 * dt; const f = ground(p.x, p.z) + b.sink + .05; if (p.y + b.v.y * dt < f) { p.y = f; b.v.set(b.v.x * .8, 0, b.v.z * .8); b.spin.multiplyScalar(.85); } }
-      p.addScaledVector(b.v, dt); const h = Math.hypot(p.x, p.z); if (h > 46) { p.x *= 46 / h; p.z *= 46 / h; b.v.x *= .4; b.v.z *= .4; } b.g.rotateX(b.spin.x * dt); b.g.rotateY(b.spin.y * dt); b.g.rotateZ(b.spin.z * dt);
+      p.addScaledVector(b.v, dt); const h = Math.hypot(p.x, p.z); if (h > 46) { p.x *= 46 / h; p.z *= 46 / h; b.v.x *= .4; b.v.z *= .4; } b.g.rotateX(b.spin.x * dt); b.g.rotateY(b.spin.y * dt); b.g.rotateZ(b.spin.z * dt); this.show.veil(b.g, x.cam); if (near) { const nx = p.x - near.x, nz = p.z - near.z, n = Math.hypot(nx, nz); if (n < 1.6 && Math.abs(p.y - near.y) < 1.6) { b.v.x += nx / (n || 1) * dt * 9; b.v.z += nz / (n || 1) * dt * 9; } }
     }
   }
 }
