@@ -332,7 +332,7 @@ export class Bandit {
     this.root.position.copy(s.p);
     this.root.rotation.y+=turn*(reset||s.preview?1:1-Math.exp(-(climb?24:16)*dt));
     this.root.rotation.y+=this.twist;
-    this.root.updateMatrixWorld(true);
+    this.root.updateWorldMatrix(true,false);
     const yaw=this.root.rotation.y;
     const weight=1-Math.exp(-19*dt);
     let leap=s.mode==='air'?this.leap:null;
@@ -369,7 +369,7 @@ export class Bandit {
     }
     const base=this.gl?SIZE.gilla:SIZE.gorilla,squash=s.preview?0:this.sq;
     g.root.scale.set(base,base,base);
-    g.root.updateMatrixWorld(true);
+    g.root.updateWorldMatrix(false,false);
     const pace=this.run,drive=this.drive;
     const bough=grounded&&!s.preview?perch(s.p.x,s.p.y,s.p.z):null;
     const pro=bough||juke?0:pace,cycle=blend(2.5,bough?5.6:2.95,pace)*(bough?.52:1), contact=blend(.42,bough?.34:.27,pace);

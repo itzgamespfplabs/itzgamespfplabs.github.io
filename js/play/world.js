@@ -16,7 +16,8 @@ export function ground(x,z){
   const d = Math.hypot(x, z), rim = Math.max(0, d - 35) / 9;
   return (0.95 * Math.sin(x * 0.11 + 1) * Math.cos(z * 0.13) + 0.5 * Math.sin(x * 0.23 + z * 0.19)) * ease(5, 14, d) + rim * rim * 2.6;
 }
-export const cols = [], trees = [], lamps = [], pads = [], ropes = [];
+export let cols = [];
+export const trees = [], lamps = [], pads = [], ropes = [];
 const cap = (kind, a, b, r, extra) => cols.push({ t: 'c', kind, a, b, r, ...extra }) - 1;
 const box = (kind, c, h, yaw = 0, extra) => cols.push({ t: 'b', kind, c, h, yaw, cs: Math.cos(yaw), sn: Math.sin(yaw), ...extra }) - 1;
 
@@ -67,12 +68,34 @@ const box = (kind, c, h, yaw = 0, extra) => cols.push({ t: 'b', kind, c, h, yaw,
 }
 
 let CELL = 4;
-const grid = new Map(), terrain=new Map(), layers=new Map(), key = (x, z) => (Math.floor(x / CELL) + 64) * 256 + Math.floor(z / CELL) + 64;
+let centers=null,grid=new Map(), terrain=new Map(), layers=new Map(), branchTiles=[];
+const key = (x, z) => (Math.floor(x / CELL) + 64) * 256 + Math.floor(z / CELL) + 64;
 export let branches=[];
+function branchIndex(radius){
+  const tiles=new Map();
+  for(const c of branches){
+    const d=radius+c.half+c.r;
+    for(let i=Math.floor((c.mx-d)/4);i<=Math.floor((c.mx+d)/4);i++)
+      for(let j=Math.floor((c.mz-d)/4);j<=Math.floor((c.mz+d)/4);j++){
+        const key=i*256+j;
+        let list=tiles.get(key);
+        if(!list)tiles.set(key,list=[]);
+        list.push(c);
+      }
+  }
+  return tiles;
+}
+export function localBranches(x,z,radius){
+  if(!branchTiles.length||radius>12)return branches;
+  const tiles=branchTiles[radius<=2?0:radius<=6.5?1:2];
+  return tiles.get(Math.floor(x/4)*256+Math.floor(z/4))||NONE;
+}
 function index(){
+  centers=null;
   branches=cols.filter(c=>c.kind==='branch');
   for(const c of branches){c.mx=(c.a[0]+c.b[0])/2;c.mz=(c.a[2]+c.b[2])/2;c.half=Math.hypot(c.b[0]-c.a[0],c.b[2]-c.a[2])/2}
 
+  branchTiles=branches.length>64?[2,6.5,12].map(branchIndex):[];
 grid.clear();terrain.clear();layers.clear();
 cols.forEach((c, i) => {
   c.i = i; let x0, x1, z0, z1; const m = c.t==='tri'?.85:3.3;
@@ -94,15 +117,25 @@ export function extend(list){
   index();
 }
 export function swapWorld(next){
-  if(next&&!away){away={ground:next.ground,spawns:next.spawns,cols:cols.slice(),pads:pads.slice(),RW,TOP,map,CELL};cols.length=0;for(const c of next.cols)cols.push({...c});pads.length=0;RW=next.radius;TOP=next.top;map=null;CELL=4;index()}
-  else if(!next&&away){const o=away;away=null;cols.length=0;for(const c of o.cols)cols.push(c);pads.push(...o.pads);RW=o.RW;TOP=o.TOP;map=o.map;CELL=o.CELL;index()}
+  if(next&&!away){
+    away={ground:next.ground,spawns:next.spawns,cols,pads:pads.slice(),RW,TOP,map,CELL,centers,grid,terrain,layers,branches,branchTiles};
+    cols=next.cols.map(c=>({...c}));
+    grid=new Map();terrain=new Map();layers=new Map();
+    pads.length=0;RW=next.radius;TOP=next.top;map=null;CELL=1.25;
+    index();
+  }else if(!next&&away){
+    ({cols,RW,TOP,map,CELL,centers,grid,terrain,layers,branches,branchTiles}=away);
+    pads.push(...away.pads);
+    away=null;
+  }
 }
 export function install(data,triangles){
   const next=data.cols.map(c=>c.t==='b'?{...c,cs:Math.cos(c.yaw),sn:Math.sin(c.yaw)}:c);
   if(data.spawns.length<10||!data.radius||!data.top)throw Error('Incomplete map');
   CELL=1.25;map=data;RW=data.radius;TOP=data.top;
   cols.length=0;
-  for(const c of next.concat(triangles))cols.push(c);
+  for(const c of next)cols.push(c);
+  for(const c of triangles)cols.push(c);
   index();
 }
 export const tallest=()=>{let y=0;const wood=cols.filter(c=>c.kind==='trunk'||c.kind==='branch');for(const c of wood.length?wood:cols)y=Math.max(y,c.t==='c'?Math.max(c.a[1],c.b[1])+c.r:c.t==='tri'?c.y1:c.c[1]+c.h[1]);return Math.min(y,TOP)};
@@ -111,6 +144,26 @@ export const movers=[];
 export function around(x,z,y){
   const list=still(x,z,y);if(!movers.length)return list;
   const near=movers.filter(c=>Math.hypot(c.c[0]-x,c.c[2]-z)<6);return near.length?list.concat(near):list;
+}
+export function* inRegion(min,max,pad){
+  if(!centers){
+    centers=new Map();
+    for(const c of cols){
+      if(c.terrain)continue;
+      const x=c.t==='tri'?(c.x0+c.x1)/2:c.t==='c'?(c.a[0]+c.b[0])/2:c.c[0];
+      const z=c.t==='tri'?(c.z0+c.z1)/2:c.t==='c'?(c.a[2]+c.b[2])/2:c.c[2];
+      const cell=key(x,z);
+      let list=centers.get(cell);
+      if(!list)centers.set(cell,list=[]);
+      list.push(c);
+    }
+  }
+  const x0=Math.floor((min.x-pad)/CELL),x1=Math.floor((max.x+pad)/CELL);
+  const z0=Math.floor((min.z-pad)/CELL),z1=Math.floor((max.z+pad)/CELL);
+  for(let i=x0;i<=x1;i++)for(let j=z0;j<=z1;j++){
+    const list=centers.get(key(i*CELL,j*CELL));
+    if(list)yield* list;
+  }
 }
 function still(x,z,y){
   const cell=key(x,z),all=grid.get(cell)||NONE;
@@ -212,7 +265,7 @@ export function touch(c, x, y, z, o) {
 const T = {};
 export function perch(x,y,z){
   let best=.68,found=null;
-  for(const c of branches){
+  for(const c of localBranches(x,z,.7)){
     if(Math.hypot(c.mx-x,c.mz-z)>c.half+.7||c.half<.3)continue;
     touch(c,x,y,z,T);
     if(T.d<best&&T.y>.6){best=T.d;found=c}

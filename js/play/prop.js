@@ -7,10 +7,62 @@ export class Disguise {
   constructor(scene, list, calm) { this.scene = scene; this.calm = calm; this.list = list; this.links = new Map(); this.worn = new Map(); this.made = new Map(); this.puffs = []; this.glow = new THREE.Group(); this.glow.visible = false; scene.add(this.glow); this.ink = new THREE.MeshBasicMaterial({ color: 0x2f8dff, transparent: true, opacity: .5, depthWrite: false, fog: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, toneMapped: false }); this.lookT = 0; }
   link(i) {
     if (this.links.has(i)) return this.links.get(i); const g = this.list[i]?.geometry; if (!g) return null;
-    const pos = g.attributes.position, n = (g.index || pos).count, ids = new Map(), spot = new Uint32Array(pos.count), up = []; for (let k = 0; k < pos.count; k++) { const key = Math.round(pos.getX(k) * 500) + ',' + Math.round(pos.getY(k) * 500) + ',' + Math.round(pos.getZ(k) * 500); let j = ids.get(key); if (j === undefined) { j = up.length; ids.set(key, j); up.push(j); } spot[k] = j; }
-    const find = (a) => { while (up[a] !== a) { up[a] = up[up[a]]; a = up[a]; } return a; }, at = (k) => spot[g.index ? g.index.getX(k) : k]; for (let k = 0; k < n; k += 3) { const a = find(at(k)); up[find(at(k + 1))] = a; up[find(at(k + 2))] = a; }
-    const all = new Map(), v = new V(), M = this.list[i].matrixWorld; for (let f = 0; f * 3 < n; f++) { const c = find(at(f * 3)); let q = all.get(c); if (!q) all.set(c, q = { i, faces: [], box: new THREE.Box3() }); q.faces.push(f); for (let k = 0; k < 3; k++) q.box.expandByPoint(v.fromBufferAttribute(pos, g.index ? g.index.getX(f * 3 + k) : f * 3 + k).applyMatrix4(M)); }
-    const l = { n, all, of: (face) => find(at(face * 3)) }; this.links.set(i, l); return l;
+    const pos=g.attributes.position, n=(g.index||pos).count, ids=new Map();
+    const spot=new Uint32Array(pos.count),up=new Uint32Array(pos.count);
+    for(let k=0;k<pos.count;k++){
+      const x=Math.round(pos.getX(k)*500),y=Math.round(pos.getY(k)*500),z=Math.round(pos.getZ(k)*500);
+      const key=Math.max(Math.abs(x),Math.abs(y),Math.abs(z))<65536
+        ? (x*131072+y)*131072+z : [x,y,z].join(',');
+      let j=ids.get(key);
+      if(j===undefined){j=ids.size;ids.set(key,j);up[j]=j}
+      spot[k]=j;
+    }
+    const idx=g.index?.array;
+    const find=a=>{while(up[a]!==a){up[a]=up[up[a]];a=up[a]}return a};
+    const at=k=>spot[idx?idx[k]:k];
+    for(let k=0;k<n;k+=3){const a=find(at(k));up[find(at(k+1))]=a;up[find(at(k+2))]=a}
+    const all=new Map(),v=new V(),M=this.list[i].matrixWorld,faces=new Uint32Array(n/3);
+    for(let k=0;k<n;k+=3){
+      const id=find(at(k));
+      let q=all.get(id);
+      if(!q)all.set(id,q={i,faces:[],box:new THREE.Box3()});
+      q.faces.push(k/3);faces[k/3]=id;
+    }
+    for(let k=0;k<pos.count;k++){
+      const q=all.get(find(spot[k]));
+      if(q)q.box.expandByPoint(v.fromBufferAttribute(pos,k).applyMatrix4(M));
+    }
+    const l={n,all,of:face=>faces[face]};
+    this.links.set(i,l);
+    return l;
+  }
+  nearby(c){
+    if(!this.tiles){
+      this.tiles=new Map();
+      const p=new V();
+      for(let i=0;i<this.list.length;i++)for(const q of this.link(i)?.all.values()||[]){
+        q.box.getCenter(p);
+        for(let x=Math.floor((p.x-3.4)/4);x<=Math.floor((p.x+3.4)/4);x++){
+          for(let z=Math.floor((p.z-3.4)/4);z<=Math.floor((p.z+3.4)/4);z++){
+            const k=x*256+z;
+            let list=this.tiles.get(k);
+            if(!list)this.tiles.set(k,list=[]);
+            list.push(q);
+          }
+        }
+      }
+    }
+    return this.tiles.get(Math.floor(c.x/4)*256+Math.floor(c.z/4))||[];
+  }
+  prepare(){
+    if(this.tiles)return;
+    const start=performance.now();
+    this.nextLink??=0;
+    while(this.nextLink<this.list.length){
+      this.link(this.nextLink++);
+      if(performance.now()-start>2)return;
+    }
+    this.nearby(new V());
   }
   cut({ i, faces }) {
     const src = this.list[i], g = src.geometry, idx = []; for (const f of faces) for (let k = 0; k < 3; k++) idx.push(g.index ? g.index.getX(f * 3 + k) : f * 3 + k); const geo = new THREE.BufferGeometry();
@@ -18,22 +70,23 @@ export class Disguise {
     return { geo: geo.applyMatrix4(src.matrixWorld), mat: src.material };
   }
   foot(q) { const g = this.list[q.i].geometry, p = g.attributes.position, M = this.list[q.i].matrixWorld, v = new V(), top = q.box.min.y + Math.max(.15, (q.box.max.y - q.box.min.y) * .12), b = new THREE.Box3(); for (const f of q.faces) for (let k = 0; k < 3; k++) { v.fromBufferAttribute(p, g.index ? g.index.getX(f * 3 + k) : f * 3 + k).applyMatrix4(M); if (v.y <= top) b.expandByPoint(v); } return b; }
-  piece([i, face]) {
+  piece([i, face], geometry=true) {
     const l = this.link(i); if (!l || face * 3 >= l.n) return null; const id = l.of(face), key = i + ':' + id; if (this.made.has(key)) return this.made.get(key);
     const q = l.all.get(id), s = q.box.getSize(new V()), wide = Math.max(s.x, s.z), base = this.foot(q), b = base.getSize(new V()), baseWide = Math.max(b.x, b.z); let out;
     if (s.length() < .3) out = { bad: 'small' }; else if (q.faces.length > 24000 || wide > 9 || s.y < .09 || wide > 5 && s.y < wide * .2 || s.y > 2.4 && baseWide > 2.6) out = { bad: 'big' };
     else {
       const set = [q], c = base.getCenter(new V()), e = new THREE.Box3(), t = new V(), z = new V(); let count = q.faces.length;
-      if (s.y > 2.6 && baseWide < 2.2 && baseWide < s.y * .6) for (let pass = 0; pass < 3; pass++) for (let m = 0; m < this.list.length; m++) for (const o of this.link(m)?.all.values() || []) {
+      if (s.y > 2.6 && baseWide < 2.2 && baseWide < s.y * .6) for (let pass = 0; pass < 3; pass++) for (const o of this.nearby(c)) {
         if (set.includes(o) || count + o.faces.length > 24000) continue; o.box.getCenter(t); o.box.getSize(z); if (Math.hypot(t.x - c.x, t.z - c.z) > 3.4 || Math.max(z.x, z.z) > 6.5 || o.box.min.y < q.box.min.y + s.y * .15) continue; e.copy(o.box).expandByScalar(.12); if (set.some((w) => w.box.intersectsBox(e))) { set.push(o); count += o.faces.length; }
       }
+      if(!geometry)return {set};
       const parts = set.map((o) => this.cut(o)); for (const p of parts) { p.geo.translate(-c.x, -q.box.min.y - Math.min(.06, s.y * .05), -c.z); p.geo.computeBoundingSphere(); } out = { set, parts, size: s, home: new V(c.x, q.box.min.y + Math.min(.06, s.y * .05), c.z) };
     }
     this.made.set(key, out); return out;
   }
   hide(q) { const g = this.list[q.i].geometry; if (!g.index) g.setIndex(Array.from({ length: g.attributes.position.count }, (_, k) => k)); const a = g.index.array, old = []; for (const f of q.faces) for (let k = 0; k < 3; k++) { old.push(a[f * 3 + k]); a[f * 3 + k] = a[q.faces[0] * 3]; } for (let k = 0; k < 3; k++) a[q.faces[0] * 3 + k] = old[0]; g.index.needsUpdate = true; return () => { q.faces.forEach((f, n) => { for (let k = 0; k < 3; k++) a[f * 3 + k] = old[n * 3 + k]; }); g.index.needsUpdate = true; }; }
   loot() {
-    const out = [], used = new Set(); for (let i = 0; i < this.list.length; i++) for (const q of this.link(i)?.all.values() || []) { const s = q.box.getSize(new V()), wide = Math.max(s.x, s.z), c = q.box.getCenter(new V()), low = q.box.min.y - ground(c.x, c.z); if (used.has(q) || s.length() < .25 || s.length() > 46 || wide > 24 || q.faces.length > 16000 || low < .6 && s.y < wide * .14 || wide > 16 && s.y > 9) continue; let set = [q]; if (s.y > 2.6) { const p = this.piece([i, q.faces[0]]); if (p?.set) set = p.set; } if (set.some((o) => used.has(o))) continue; set.forEach((o) => used.add(o)); out.push({ set, c, size: s.length() }); } return out;
+    const out = [], used = new Set(); for (let i = 0; i < this.list.length; i++) for (const q of this.link(i)?.all.values() || []) { const s = q.box.getSize(new V()), wide = Math.max(s.x, s.z), c = q.box.getCenter(new V()), low = q.box.min.y - ground(c.x, c.z); if (used.has(q) || s.length() < .25 || s.length() > 46 || wide > 24 || q.faces.length > 16000 || low < .6 && s.y < wide * .14 || wide > 16 && s.y > 9) continue; let set = [q]; if (s.y > 2.6) { const p = this.piece([i, q.faces[0]],false); if (p?.set) set = p.set; } if (set.some((o) => used.has(o))) continue; set.forEach((o) => used.add(o)); out.push({ set, c, size: s.length() }); } return out;
   }
   lump(set, c) {
     const by = new Map(); for (const o of set) { const p = this.cut(o); p.geo.translate(-c.x, -c.y, -c.z); if (!by.has(p.mat)) by.set(p.mat, []); by.get(p.mat).push(p.geo); } const g = new THREE.Group();

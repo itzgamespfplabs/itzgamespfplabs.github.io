@@ -1,3 +1,4 @@
+import { forestBatches } from './forest.js';
 import { makeSky } from './sky.js';
 import * as THREE from '../../lib/three.module.js';
 import { install, extend, cols, trees, lamps, pads, ropes, ground, rng, RW } from './world.js';
@@ -23,10 +24,12 @@ const stand=(s)=>{
 async function loadMap(){
   const {GLTFLoader}=await import('../../lib/GLTFLoader.js');
   const [data,glb]=await Promise.all([fetch('maps/itzgame.json').then(r=>r.json()),new GLTFLoader().loadAsync('maps/itzgame.glb')]);
-  const root=glb.scene,triangles=[],tmp=new V(),q=new V();
+  const batches=forestBatches(),root=glb.scene,triangles=[],tmp=new V(),q=new V();
   let paintedBoard=null;
   root.updateMatrixWorld(true);
   root.traverse(m=>{
+    m.matrixAutoUpdate=false;
+    m.matrixWorldAutoUpdate=false;
     if(!m.isMesh)return;
     const ref=data.boardSurface, assoc=glb.parser.associations.get(m);
     if(ref&&assoc?.meshes===ref.mesh&&assoc.primitives===ref.primitive&&m.material.name===ref.material)paintedBoard=m;
@@ -39,6 +42,9 @@ async function loadMap(){
     if(m.material.map)m.material.map.magFilter=THREE.NearestFilter;
     if(!data.mesh && !m.name.startsWith('GROUND_')&&!m.parent.name.startsWith('GROUND_'))return;
     if(/flame/i.test(m.material.name))return;
+    const mat=m.material.name,bark=mat===data.branchMaterial;
+    const winter=/pitgroundwinter|079ebb.*_s14$/.test(mat),wood=/90ade|wood|platform/i.test(mat);
+    const s1=mat.endsWith('_s1'),rock=s1&&mat.includes('dc7a6dd');
     const verts=new Array(attr.count);
     const vert=i=>{
       const j=g.index?g.index.getX(i):i;
@@ -48,39 +54,41 @@ async function loadMap(){
       const a=vert(i),b=vert(i+1),c=vert(i+2),tri=new THREE.Triangle(a,b,c);
       if(tri.getArea()<1e-8||Math.min(a.y,b.y,c.y)>data.top)continue;
       const n=tri.getNormal(new V());
-      if(data.mesh && m.material.name===data.branchMaterial && Math.min(a.y,b.y,c.y)>4.4){
+      if(data.mesh && bark && Math.min(a.y,b.y,c.y)>4.4){
         const [u,v,w]=[[a,b,c],[b,c,a],[c,a,b]].sort((l,r)=>l[0].distanceToSquared(l[1])-r[0].distanceToSquared(r[1]))[0];
         const start=u.clone().lerp(v,.5), width=u.distanceTo(v),length=start.distanceTo(w);
         if(width>.1 && width<.53 && length>1.2 && length<5 && Math.abs(start.y-w.y)<length*.45 && n.y<-.3){
           triangles.push({t:'c',kind:'branch',a:start.toArray(),b:w.toArray(),r:width*.45,sensor:true});
         }
       }
-      const mat=m.material.name;
       const doubleWall=Math.abs(a.x-24.7)<4 && Math.abs(a.z-11.15)<3.4 && Math.abs(n.y)<.2;
-      const surface=slidePart?'metal':doubleWall?'wood':mat===data.branchMaterial?'bark':
-        /pitgroundwinter|079ebb.*_s14$/.test(mat)&&Math.abs(n.y)>.48?'snow':
-        /90ade|wood|platform/i.test(mat)||mat.endsWith('_s1')&&Math.abs(n.y)>.65&&Math.min(a.y,b.y,c.y)>3?'wood':'concrete';
-      const cliff=mat.includes('dc7a6dd')&&mat.endsWith('_s1')&&!doubleWall&&Math.abs(n.y)<.55;
+      const surface=slidePart?'metal':doubleWall?'wood':bark?'bark':
+        winter&&Math.abs(n.y)>.48?'snow':
+        wood||s1&&Math.abs(n.y)>.65&&Math.min(a.y,b.y,c.y)>3?'wood':'concrete';
+      const cliff=rock&&!doubleWall&&Math.abs(n.y)<.55;
       triangles.push({t:'tri',kind:'surface',surface,cliff,tri,n,terrain:data.mesh&&surface==='snow',tmp,q,y0:Math.min(a.y,b.y,c.y),y1:Math.max(a.y,b.y,c.y),x0:Math.min(a.x,b.x,c.x),x1:Math.max(a.x,b.x,c.x),z0:Math.min(a.z,b.z,c.z),z1:Math.max(a.z,b.z,c.z)});
     }
+    batches.add(m,verts);
   });
   install(data,triangles);
   if(data.boardSurface&&!paintedBoard)console.warn('The configured chalkboard face is missing from this map.');
-  return {root, board:paintedBoard||(data.board?stand(data.board):null)};
+  return {root,batches, board:paintedBoard||(data.board?stand(data.board):null)};
 }
 export async function makeScene(small) {
   const scene = new THREE.Scene(), R = rng(9), mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), id = new M4();
   const sun = new THREE.DirectionalLight('#ffc58a', 2.7); sun.position.set(-24, 30, -30); sun.castShadow = true; sun.shadow.mapSize.setScalar(small ? 1024 : 2048); Object.assign(sun.shadow.camera, { left: -26, right: 26, top: 26, bottom: -26, near: 1, far: 110 }); sun.shadow.bias = -0.0008; sun.shadow.normalBias = 0.05; scene.add(sun, sun.target);
-  const cycle=await makeSky(scene,sun);
+  const skyReady=makeSky(scene,sun);
 
   const q=new URLSearchParams(location.search),local=['localhost','127.0.0.1'].includes(location.hostname);
   const course=local&&q.has('dev')&&q.get('map')==='lantern';
-  if(!course)try{
-    const forest=await loadMap();
+  const mapReady=course?null:loadMap().catch(error=>{console.warn('Using Lantern Hollow fallback',error);return null});
+  const [cycle,forest]=await Promise.all([skyReady,mapReady]);
+  if(forest){
     scene.add(forest.root);
     const looks=[];forest.root.traverse(m=>{if(m.isMesh&&!m.isInstancedMesh&&!m.isSkinnedMesh&&m!==forest.board&&!m.name.startsWith('GROUND_')&&!m.parent?.name.startsWith('GROUND_'))looks.push(m)});
+    forest.batches.attach(scene,forest.root,looks);
     return {scene,looks,board:forest.board,tick(t,at,now,sky){cycle(at,now,sky)}};
-  }catch(error){console.warn('Using Lantern Hollow fallback',error)}
+  }
   if(course){
     const {curves}=await import('/tools/curves.js'),{tris,points}=curves(THREE,ground,trees);
     extend(tris);

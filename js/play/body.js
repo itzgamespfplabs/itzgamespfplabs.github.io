@@ -1,6 +1,6 @@
 import {slideStep} from './slide.js';
 import { wallSide, JUKES, FAKE, EMOTES } from './motion.js';
-import { near, around, touch, ground, clear, perch, summit, branches, RW, TOP } from './world.js';
+import { near, around, touch, ground, clear, perch, summit, localBranches, RW, TOP } from './world.js';
 export const R = 0.42, SIDE = 0.3, HOLD = 1.02;
 export const FREE = { run: 6.8, jump: 8.8, climb: 4.5, pinch: 6, bounce: 6.1, cap: 11.5 }, HOT = { run: 8.1, jump: 9.6, climb: 5.4, pinch: 7.1, bounce: 7, cap: 13.8 };
 export const EV = { jump: 1, land: 2, bounce: 3, grab: 4, fling: 5, pad: 6, vault: 7 };
@@ -325,7 +325,7 @@ export class Body {
   settle(wx,wz,dt){
     const {p,v}=this,i=Math.hypot(wx,wz);
     let best=i>.1?T.funnel:T.catchIn,at=null;
-    for(const c of branches){
+    for(const c of localBranches(p.x,p.z,best)){
       if(this.skipT>0&&c.i===this.skip||c.half<.3||Math.hypot(c.mx-p.x,c.mz-p.z)>c.half+best)continue;
       const o=touch(c,p.x,p.y,p.z,{}),dx=o.qx-p.x,dz=o.qz-p.z,l=Math.hypot(dx,dz),dy=p.y-o.qy-c.r-R;
       if(l<best&&dy>-.1&&dy<2.5&&(i<.1||l<.12||(dx*wx+dz*wz)/(l*i)>.2)){best=l;at={dx,dz,l,dy}}
@@ -386,7 +386,7 @@ export class Body {
   }
   onward(s,from){
     const {p}=this,x=p.x+s.x*s.l,z=p.z+s.z*s.l,y=p.y+s.dy-R;
-    for(const c of branches){
+    for(const c of localBranches(x,z,T.far)){
       if(c===s.c||c===from)continue;
       const dx=c.mx-x,dz=c.mz-z,l=Math.hypot(dx,dz),dy=(c.a[1]+c.b[1])/2-y;
       if(l>1.6&&l<T.far&&dy<1.4&&dy>-3&&dx*s.x+dz*s.z>l*.6)return true;
@@ -490,7 +490,7 @@ export class Body {
     if(!at)return null;
     const {p}=this,yaw=Math.atan2(at.x,at.z),tilt=Math.asin(at.y),list=[],most=show?T.shown:T.far;
     let beyond=null;
-    for(const c of branches){
+    for(const c of localBranches(p.x,p.z,most)){
       if(c===from||Math.hypot(c.mx-p.x,c.mz-p.z)>most+c.half)continue;
       for(const t of [.2,.35,.5,.65,.8,.92]){
         const x=c.a[0]+(c.b[0]-c.a[0])*t,y=c.a[1]+(c.b[1]-c.a[1])*t,z=c.a[2]+(c.b[2]-c.a[2])*t;
@@ -537,7 +537,7 @@ export class Body {
   }
   free(s,go,up,time){
     const {p}=this,from=up/G;
-    for(const c of branches){
+    for(const c of localBranches(p.x,p.z,s.l+R)){
       if(c===s.c||c===this.bough||c===this.target||Math.hypot(c.mx-p.x,c.mz-p.z)>s.l+c.half+R)continue;
       for(let t=from;t<time-.03;t+=.035){
         const o=touch(c,p.x+s.x*go*t,p.y+up*t-G*t*t/2,p.z+s.z*go*t,probe);
@@ -566,7 +566,7 @@ export class Body {
     if(g<.2)return false;
     gx/=g;gz/=g;
     const list=[],spot=from?this.spot:null;
-    for(const c of branches){
+    for(const c of localBranches(p.x,p.z,T.far)){
       if(c===from||Math.hypot(c.mx-p.x,c.mz-p.z)>T.far+c.half)continue;
       for(const t of [.3,.45,.6,.75,.88]){
         const x=c.a[0]+(c.b[0]-c.a[0])*t,y=c.a[1]+(c.b[1]-c.a[1])*t,z=c.a[2]+(c.b[2]-c.a[2])*t;
@@ -604,7 +604,7 @@ export class Body {
     const {p,v}=this,speed=Math.hypot(v.x,v.z),i=Math.hypot(wx,wz);
     const gx=i>.2?wx/i:speed>1?v.x/speed:0,gz=i>.2?wz/i:speed>1?v.z/speed:0;
     let best=Infinity,bar,point;
-    for(const c of branches){
+    for(const c of localBranches(p.x,p.z,T.arm)){
       if(this.skipT>0&&(c.i===this.skip||c.sensor&&this.skipT>.28)||Math.hypot(c.mx-p.x,c.mz-p.z)>c.half+T.arm+c.r)continue;
       const o=touch(c,p.x,p.y+.3,p.z,{});
       if(o.d>T.arm||o.qy<p.y-1.15||o.qy>p.y-T.under)continue;

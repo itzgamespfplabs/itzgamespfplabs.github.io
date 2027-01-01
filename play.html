@@ -131,7 +131,7 @@
 </div></section>
 <div id="load"><span>Loading the forest...</span></div>
 <script type="module">
-const f = ['play.css','js/engine.js','js/gilla.js','js/makeup.js','js/poses.js','js/anims.js','lib/GLTFLoader.js', ...['game', 'scene', 'bandit', 'body', 'world', 'room', 'motion', 'names', 'net', 'sound', 'board', 'bomb', 'lava', 'hammer', 'party', 'prop', 'jet', 'events', 'fx', 'tide'].map((n) => `js/play/${n}.js`)];
+const f = ['play.css','js/engine.js','js/gilla.js','js/makeup.js','js/poses.js','js/anims.js','lib/GLTFLoader.js', ...['game', 'scene', 'forest', 'sky', 'bandit', 'body', 'world', 'room', 'motion', 'names', 'net', 'sound', 'board', 'bomb', 'lava', 'hammer', 'party', 'prop', 'jet', 'events', 'fx', 'tide', 'wreck'].map((n) => `js/play/${n}.js`)];
 await Promise.race([Promise.allSettled(f.map((u) => fetch(u, { cache: 'no-cache' }).then((r) => r.arrayBuffer()))), new Promise((ok) => setTimeout(ok, 4000))]);
 import('./js/play/game.js').catch((e) => { document.querySelector('#load span').textContent = 'The game could not start in this browser.'; console.error(e); });
 </script>

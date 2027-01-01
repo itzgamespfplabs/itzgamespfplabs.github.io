@@ -53,7 +53,7 @@ export async function makeSky(scene,sun){
         }`
     }));
     dome.frustumCulled=false;
-    dome.renderOrder=-1000;
+    dome.renderOrder=1000;
     scene.add(dome);
   }catch(error){
     scene.background=new THREE.Color();
