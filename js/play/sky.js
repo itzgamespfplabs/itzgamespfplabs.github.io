@@ -1,5 +1,6 @@
 import * as THREE from '../../lib/three.module.js';
 
+export const disco={value:new THREE.Vector4()};
 const period=20*60*1000;
 const phases=[
   [0,3,0x829cfb,0x595382,1.05,0xabc7ff,.72],
@@ -16,7 +17,7 @@ export async function makeSky(scene,sun){
   const loader=new THREE.TextureLoader(),base=new URL('../../maps/sky/',import.meta.url);
   const fill=new THREE.HemisphereLight();
   scene.add(fill);
-  const uniforms={first:{value:null},second:{value:null},weight:{value:0}};
+  const uniforms={first:{value:null},second:{value:null},weight:{value:0},disco};
   let dome,textures;
   try{
     const [data,...maps]=await Promise.all([
@@ -43,8 +44,11 @@ export async function makeSky(scene,sun){
       fragmentShader:`varying vec2 coord;
         uniform sampler2D first,second;
         uniform float weight;
+        uniform vec4 disco;
         void main(){
           gl_FragColor=vec4(mix(texture2D(first,coord).rgb,texture2D(second,coord).rgb,weight),1.);
+          float glow=dot(gl_FragColor.rgb,vec3(.3,.6,.1));
+          gl_FragColor.rgb=mix(gl_FragColor.rgb,disco.rgb*(.25+glow*1.3),disco.w);
           #include <colorspace_fragment>
         }`
     }));

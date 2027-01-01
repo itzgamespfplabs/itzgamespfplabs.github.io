@@ -78,7 +78,8 @@ export async function makeScene(small) {
   if(!course)try{
     const forest=await loadMap();
     scene.add(forest.root);
-    return {scene,board:forest.board,tick(t,at,now,sky){cycle(at,now,sky)}};
+    const looks=[];forest.root.traverse(m=>{if(m.isMesh&&!m.isInstancedMesh&&!m.isSkinnedMesh&&m!==forest.board&&!m.name.startsWith('GROUND_')&&!m.parent?.name.startsWith('GROUND_'))looks.push(m)});
+    return {scene,looks,board:forest.board,tick(t,at,now,sky){cycle(at,now,sky)}};
   }catch(error){console.warn('Using Lantern Hollow fallback',error)}
   if(course){
     const {curves}=await import('/tools/curves.js'),{tris,points}=curves(THREE,ground,trees);
@@ -107,10 +108,10 @@ export async function makeScene(small) {
   for (const r of ropes) { const sag = 5; for (let i = 0; i < sag; i++) { const f = (u) => r.a.map((v, j) => v + (r.b[j] - v) * u - (j === 1 ? Math.sin(u * Math.PI) * 0.4 : 0)); tube(solid, f(i / sag), f((i + 1) / sag), 0.05, 0.05, 4, ink, R); } for (const [x, y, z] of r.bars) for (const s of [-0.95, 0.95]) tube(solid, [x + r.side[0] * s, y, z + r.side[1] * s], [x, y + 2, z], 0.025, 0.025, 3, ink, R); }
   for (const t of trees) { const tone = PAL.leaf[Math.floor(t.tone * 4.99)], top = t.pts[3]; solid.add(new THREE.SphereGeometry(t.r * 0.66, 9, 6), new M4().setPosition(...top), PAL.bark2, 0.08, 0.1, R); for (let i = 0; i < 4; i++) { const a = i * 2.1 + t.tone * 6, d = i ? 1.75 : 1.6, s = 1.15 + R() * 0.35; leaf.add(new THREE.IcosahedronGeometry(s, 1), new M4().makeScale(1, 0.62, 1).setPosition(top[0] + Math.cos(a) * d, top[1] - 0.55, top[2] + Math.sin(a) * d), tone, 0.12, 0.3, R); } for (const [, e] of t.branches) if (R() < 0.85) leaf.add(new THREE.IcosahedronGeometry(0.62 + R() * 0.4, 0), new M4().makeScale(1.15, 0.6, 1.15).setPosition(e[0], e[1] + 0.35, e[2]), tone, 0.14, 0.2, R); }
   for (let i = 0; i < (small ? 260 : 620); i++) { const a = R() * 6.283, d = 7 + Math.sqrt(R()) * 33, x = Math.cos(a) * d, z = Math.sin(a) * d, s = 0.16 + R() * 0.3; leaf.add(new THREE.ConeGeometry(0.1, 1, 3), new M4().makeRotationY(R() * 6).scale(new V(1, s, 1)).setPosition(x, ground(x, z) + s / 2 - 0.03, z), R() < 0.12 ? PAL.leaf[Math.floor(R() * 5)] : PAL.grassB, 0.2, 0, R); }
-  const sm = solid.mesh(mat), lf = leaf.mesh(mat); sm.castShadow = sm.receiveShadow = true; lf.castShadow = true; lf.receiveShadow = true; scene.add(sm, lf);
+  const sm = solid.mesh(mat), lf = leaf.mesh(mat); sm.castShadow = sm.receiveShadow = true; lf.castShadow = true; lf.receiveShadow = true; scene.add(sm, lf); scene.updateMatrixWorld(true);
 
   const lampG = new THREE.IcosahedronGeometry(1, 0), lampM = new THREE.InstancedMesh(lampG, new THREE.MeshBasicMaterial({ color: '#ffe08a' }), lamps.length), hang = new Build(); lamps.forEach(([x, y, z, r, up], i) => { lampM.setMatrixAt(i, new M4().makeScale(r, r * 1.25, r).setPosition(x, y, z)); const h = halo('#ffb44d', r * 9, 0.42); h.position.set(x, y, z); scene.add(h); if (up) tube(hang, [x, y, z], [x, up, z], 0.02, 0.02, 3, ink, R); }); scene.add(lampM, hang.mesh(mat));
   const board = stand({ x: 0, y: ground(0, 0), z: 0, yaw: 0.8 });
-  return {scene,board,tick(t,at,now,sky){cycle(at,now,sky)}};
+  return {scene,looks:[sm,lf],board,tick(t,at,now,sky){cycle(at,now,sky)}};
 }
 const A = new V();

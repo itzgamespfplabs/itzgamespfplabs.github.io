@@ -70,7 +70,7 @@ export class Bandit {
     const skin=gl?[...gilla.SKINS,...gilla.TAGGERS].some(([id])=>id===look.fur):['lava','ice','rock'].includes(look.fur)||g.byId.get(look.fur)?.fur;
     this.skin=skin?look.fur:null;
     jobs.push(this.applySkin(g));
-    for(const slot of new Set([...g.worn.keys(),...Object.keys(look.worn),...Object.keys(g.token).filter(k=>['hat','face','neck','body','badge','back','bottom','hands','holdL','holdR','chest','tag'].includes(k))])){
+    for(const slot of new Set([...[...g.worn.keys()].filter(k=>k!=='jet'),...Object.keys(look.worn),...Object.keys(g.token).filter(k=>['hat','face','neck','body','badge','back','bottom','hands','holdL','holdR','chest','tag'].includes(k))])){
       jobs.push(g.wear(slot,look.worn[slot]||null));
     }
     await Promise.allSettled(jobs);
@@ -808,6 +808,13 @@ export class Bandit {
           a.t=a.t.map((v,i)=>blend(v,[sign*.66,.17+sign*.25*sin(12*t),.41][i],k));
         }
       }
+    }
+    this.jet=(this.jet||0)+((s.soar?1:0)-(this.jet||0))*(1-Math.exp(-7*dt));
+    if(this.jet>.01){
+      const k=this.jet,wob=sin(this.age*3.1),fast=clamp(hypot(s.v.x,s.v.z)/14,0,1);
+      if(pose===this.lastPose)this.lastPose=clonePose(pose);
+      pose.torso=[blend(pose.torso[0],2+2*wob,k),blend(pose.torso[1],0,k),blend(pose.torso[2],4*sin(this.age*2.2),k)];pose.y=blend(pose.y||0,.03*wob,k);
+      for(const side of ['L','R']){const sign=side==='L'?1:-1,a=pose[side],to=[sign*(.4+.05*fast),-.12+.05*wob+.1*fast,.1-.3*fast];a.t=a.t.map((v,i)=>blend(v,to[i],k))}
     }
     snowPose(this,s,pose);
     g.applyPose(pose);

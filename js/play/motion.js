@@ -17,5 +17,5 @@ export function wallSide(n, view, prev = 0) {
 const r2 = (x) => Math.round(x * 100) / 100;
 export const pack = (b) => {
   const grip=b.beat?.anchor||b.h;
-  return [b.p.x, b.p.y, b.p.z, b.v.x, b.v.y, b.v.z, b.yaw, b.slide ? (b.slide.stairs?29:28) : b.feint ? FEINT[b.feint.kind] || FEINT.wall : b.juke ? jukeCode(b.juke) : b.camp ? CAMP : b.emote ? 20 + EMOTES.findIndex((e) => e[0] === b.emote) : b.duo && b.mode === 'climb' ? DUO : MODES.indexOf(b.mode), b.n.x, b.n.y, b.n.z, b.slide?.t??grip.x, grip.y, grip.z, b.ev,b.viewYaw??b.yaw,b.viewPitch??0,b.hand??1].map(r2);
+  return [b.p.x, b.p.y, b.p.z, b.v.x, b.v.y, b.v.z, b.yaw, b.soar ? 30 : b.slide ? (b.slide.stairs?29:28) : b.feint ? FEINT[b.feint.kind] || FEINT.wall : b.juke ? jukeCode(b.juke) : b.camp ? CAMP : b.emote ? 20 + EMOTES.findIndex((e) => e[0] === b.emote) : b.duo && b.mode === 'climb' ? DUO : MODES.indexOf(b.mode), b.n.x, b.n.y, b.n.z, b.slide?.t??grip.x, grip.y, grip.z, b.ev,b.viewYaw??b.yaw,b.viewPitch??0,b.hand??1].map(r2);
 };

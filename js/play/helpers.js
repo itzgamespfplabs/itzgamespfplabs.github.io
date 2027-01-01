@@ -4,6 +4,8 @@ import {NEAR} from './room.js';
 
 import {Bandit} from './bandit.js';
 import {EMOTES} from './motion.js';
+import {animOf,sample as animate} from '../anims.js';
+import {POSES} from '../poses.js';
 
 export function helpers(scene,gl,model,stand){
   const pool=[],lines=new T.Group();scene.add(lines);
@@ -60,5 +62,23 @@ export function helpers(scene,gl,model,stand){
     gl.setScissorTest(true);gl.setScissor(x,y,size,size);gl.setViewport(x,y,size,size);
     gl.render(previewScene,camera);gl.setScissorTest(false);gl.setViewport(0,0,innerWidth,innerHeight);
   }
-  return {boxes,preview};
+  let turn=0;const pale=new T.Color('#6f9c7c');
+  function emotes(slices,open){
+    if(!open)return;
+    if(!demo){preview(0,0);panel.hidden=true}
+    if(look!==model.look){look=model.look;demo.dress(look)}
+    demo.hot=model.tagged;demo.shade.visible=false;demo.root.position.set(stand.x,stand.y,stand.z);demo.root.rotation.y=0;
+    const rig=demo.rig,size=Math.min(160,Math.floor(gl.domElement.height/3)),ratio=gl.getPixelRatio(),n=size/ratio;
+    if(!rig.b)return;
+    const plain=previewScene.background;previewScene.background=pale;camera.fov=29;camera.updateProjectionMatrix();
+    gl.setScissorTest(true);gl.setScissor(0,0,n,n);gl.setViewport(0,0,n,n);
+    for(let k=0;k<2;k++){
+      const i=turn++%slices.length,id=EMOTES[i][0],a=animOf(id),pic=slices[i].querySelector('canvas');if(!a||!pic)continue;
+      const m=animate(a,performance.now()/1000/a.dur%1,POSES.find(p=>p.id===(a.pose||'chill')),{yaw:0,pitch:0,dist:2,x:0,y:0});
+      rig.applyPose(m.pose);if(demo.gl)rig.express(demo.look.mo);gl.render(previewScene,camera);
+      const q=pic.getContext('2d');q.clearRect(0,0,pic.width,pic.height);q.drawImage(gl.domElement,0,gl.domElement.height-size,size,size,0,0,pic.width,pic.height);
+    }
+    previewScene.background=plain;camera.fov=42;camera.updateProjectionMatrix();gl.setScissorTest(false);gl.setViewport(0,0,innerWidth,innerHeight);
+  }
+  return {boxes,preview,emotes};
 }

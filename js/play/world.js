@@ -100,6 +100,7 @@ export function install(data,triangles){
   for(const c of next.concat(triangles))cols.push(c);
   index();
 }
+export const tallest=()=>{let y=0;const wood=cols.filter(c=>c.kind==='trunk'||c.kind==='branch');for(const c of wood.length?wood:cols)y=Math.max(y,c.t==='c'?Math.max(c.a[1],c.b[1])+c.r:c.t==='tri'?c.y1:c.c[1]+c.h[1]);return Math.min(y,TOP)};
 const NONE = [];
 export function around(x,z,y){
   const cell=key(x,z),all=grid.get(cell)||NONE;

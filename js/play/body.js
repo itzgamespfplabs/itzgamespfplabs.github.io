@@ -4,7 +4,8 @@ import { near, around, touch, ground, clear, perch, summit, branches, RW, TOP } 
 export const R = 0.42, SIDE = 0.3, HOLD = 1.02;
 export const FREE = { run: 6.8, jump: 8.8, climb: 4.5, pinch: 6, bounce: 6.1, cap: 11.5 }, HOT = { run: 8.1, jump: 9.6, climb: 5.4, pinch: 7.1, bounce: 7, cap: 13.8 };
 export const EV = { jump: 1, land: 2, bounce: 3, grab: 4, fling: 5, pad: 6, vault: 7 };
-const G = 23, STAM = 1.7, hits = [], probe = {};
+let G = 23; export const gravity = (k) => { G = 23 * k; };
+const STAM = 1.7, hits = [], probe = {};
 
 export const T = {
   first:.45, beat:.4, press:.085, lunge:.26, lungeOut:.34, popOut:.62, popTime:.32, dropTime:.34, dropSpeed:6.2, min:.26, perfect:.08, early:.18, late:.25, hold:.24, misses:3, cooldown:.35,
@@ -53,7 +54,7 @@ export class Body {
     else if(this.feint)this.feinting(wx,wz,K);
     else if(this.beat)this.rhythm(dt,wx,wz,K);
     else this.move(dt,inp,wx,wz,K,slow);
-    const s = Math.hypot(v.x, v.z); if (s > K.cap) { v.x *= K.cap / s; v.z *= K.cap / s; } v.y = Math.max(-19, Math.min(15, v.y));
+    const s = Math.hypot(v.x, v.z); if (s > K.cap) { v.x *= K.cap / s; v.z *= K.cap / s; } v.y = Math.max(G<10?-5:-19, Math.min(15, v.y)); if(G<10&&p.y>42&&v.y>0)v.y*=.9;
     if(this.mode!=='ground')this.juke=null;
     p.x += v.x * dt; p.y += v.y * dt; p.z += v.z * dt;
     this.solve();
@@ -78,7 +79,7 @@ export class Body {
     v.x+=(tx-v.x)*a;v.z+=(tz-v.z)*a;
   }
   glide(dt,x,z,inp){
-    const {p,v}=this,at=this.gaze(),go=inp.run?22:10,a=1-Math.exp(-9*dt);
+    const {p,v}=this,at=this.gaze(),go=inp.run?22:10,a=1-Math.exp(-5.5*dt);
     this.mode='air';this.beat=this.shove=this.feint=this.offer=this.mark=this.guide=this.nest=this.bough=this.juke=this.emote=null;this.camp=false;
     this.buf=this.grab=this.coy=0;
     const flat=at?Math.hypot(at.x,at.z)||1:1,ahead=at?(x*at.x+z*at.z)/flat:0,sink=at?at.y*ahead:0;

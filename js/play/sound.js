@@ -2,7 +2,7 @@ let effects=1;
 let ac, out; export let quiet = localStorage.getItem('cc-mute') === '1';
 export const hush = () => { quiet = !quiet; if(out)out.gain.value=quiet?0:.32*effects;syncForest(); localStorage.setItem('cc-mute', quiet ? '1' : '0'); return quiet; };
 export function wake() { if (!ac) { ac = new AudioContext(); out = ac.createGain(); out.gain.value = quiet?0:0.32*effects; out.connect(ac.destination); } if (ac.state === 'suspended') ac.resume(); }
-const files={wee:'wee.mp3',ohNo:'oh-no.mp3',tagged:'tagged.mp3',ankles:'ankles.mp3',bombTick:'bomb-tick.wav',bombFuse:'bomb-fuse.wav',bombPass:'bomb-pass.wav',bombLand:'bomb-land.wav',boom:'boom.wav',win:'win.wav',everyone:'everyone-tagged.wav',keyboard:'keyboard.ogg',wood:'wood.wav',concrete:'concrete.mp3',snow:'snow.wav',bark:'bark.wav',slide:'slide.wav',metal:'metal.wav'};
+const files={wee:'wee.mp3',ohNo:'oh-no.mp3',tagged:'tagged.mp3',ankles:'ankles.mp3',bombTick:'bomb-tick.wav',bombFuse:'bomb-fuse.wav',bombPass:'bomb-pass.wav',bombLand:'bomb-land.wav',boom:'boom.wav',win:'win.wav',disco:'disco.wav',jet:'jet.wav',lavaRise:'lava-rise.wav',lavaOut:'lava-out.wav',slam:'ban-hammer.wav',whoosh:'whoosh.wav',poof:'poof.wav',everyone:'everyone-tagged.wav',keyboard:'keyboard.ogg',wood:'wood.wav',concrete:'concrete.mp3',snow:'snow.wav',bark:'bark.wav',slide:'slide.wav',metal:'metal.wav'};
 const clips=new Map();
 for(const [id,file] of Object.entries(files)){
   const bytes=fetch('sfx/'+file).then(r=>r.arrayBuffer());
@@ -25,6 +25,16 @@ document.addEventListener('visibilitychange',syncForest);
 export function prepare(){
   wake();
   for(const clip of clips.values())clip.ready??=clip.bytes.then(b=>ac.decodeAudioData(b)).catch(()=>null);
+}
+let pace=1;const loops=new Map();
+export function setPace(k){pace=k;for(const l of loops.values())if(l.source)l.source.playbackRate.value=k}
+export async function loop(id,on,level=.5){
+  let l=loops.get(id);
+  if(!on){if(l){loops.delete(id);if(l.source){l.gain.gain.setTargetAtTime(0,ac.currentTime,.25);l.source.stop(ac.currentTime+1.2)}}return}
+  if(l){if(l.gain)l.gain.gain.setTargetAtTime(level,ac.currentTime,.06);return}
+  if(!ac)return;
+  l={};loops.set(id,l);prepare();const buffer=await clips.get(id).ready;if(!buffer||loops.get(id)!==l)return;
+  l.source=ac.createBufferSource();l.gain=ac.createGain();l.source.buffer=buffer;l.source.loop=true;l.source.playbackRate.value=pace;l.gain.gain.value=level;l.source.connect(l.gain).connect(out);l.source.start();
 }
 const ear={x:0,y:0,z:0};
 function vector(obj,key,x,y,z){
@@ -61,7 +71,7 @@ export async function sample(id,level=1,point=null){
   const buffer=await clip.ready;
   if(!buffer||quiet)return;
   const source=ac.createBufferSource(), gain=ac.createGain();
-  source.buffer=buffer;gain.gain.value=level;
+  source.buffer=buffer;source.playbackRate.value=pace;gain.gain.value=level;
   source.connect(gain);
   if(pos&&ac.createPanner){
     const pan=ac.createPanner();
