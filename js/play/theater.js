@@ -49,6 +49,17 @@ export class Theater {
     this.attempt=0;
     this.load(this.g.id,spotOf(this.g,this.serverTime));
   }
+  async replaceUpload(){
+    const original=this.cur,revision=this.revision,ticket=this.ticket,reason=this.trouble;
+    this.checked=true;
+    this.trouble='Looking for another upload…';
+    const match=await this.tab.replacement(original);
+    if(this.off||this.ticket!==ticket||this.g?.id!==original||!this.g.screen||this.g.rev!==revision)return;
+    if(!match){this.trouble=reason;return}
+    this.version=match.id;
+    this.tab.x.tell('Trying another upload by the same creator');
+    this.restart();
+  }
   fail(code){
     if(this.trouble||this.off||!this.g?.screen||this.cur!==this.g.id)return;
     const match=library.find(v=>v.youtubeId===this.cur);
@@ -61,6 +72,7 @@ export class Theater {
       this.retryAt=performance.now()+1500*++this.attempt;
       this.trouble='Retrying playback';
     }else this.trouble=why[code]||(hosted(this.cur)?'File expired or unsupported':'Player unavailable. Check Chrome or network settings.');
+    if(!this.retryAt&&!this.checked&&!hosted(this.cur)&&code!==153&&code!==2&&code!=='api')this.replaceUpload();
   }
   health(x){
     const g=this.g, active=g.screen&&g.id, boss=this.boss(x), state=$('#filmstate');
@@ -68,7 +80,7 @@ export class Theater {
     if(active&&this.report!==ok){
       this.report=ok;this.say(x,{a:'loaded',v:g.id,rev:g.rev,ok});
     }
-    const label=!active?'':this.tap?'Playback blocked':this.retryAt?'Retrying '+this.attempt+'/2':this.trouble|| (this.waitAt?'Buffering':this.done?'Finished':ok?(g.on?'Playing':'Paused'):'Loading');
+    const label=!active?'':this.tap?'Playback blocked':this.retryAt?'Retrying '+this.attempt+'/2':this.trouble|| (this.waitAt?'Buffering':this.done?'Finished':ok?(g.on?(this.version?'Playing alternate':'Playing'):'Paused'):'Loading');
     if(state.textContent!==label)state.textContent=label;
     state.dataset.kind=ok?'ok':this.trouble&&!this.retryAt?'bad':'wait';
     const count=$('#filmcount'), text=active&&boss?(g.loaded||0)+'/'+(g.audience||x.people.size)+' loaded':'';
@@ -155,11 +167,11 @@ export class Theater {
     const fallback = e => { if(current())this.fail(e?.data); };
     const YT = await youtube();
     if (!current()) return;
-    if (!YT) return fallback();
+    if (!YT) return fallback({data:'api'});
     this.timeout = setTimeout(fallback,10000);
     try {
       this.player = new YT.Player('filmslot', {
-        width:1280, height:720, videoId:id, host:'https://www.youtube-nocookie.com',
+        width:1280, height:720, videoId:this.version||id, host:'https://www.youtube-nocookie.com',
         playerVars:{autoplay:1,controls:0,disablekb:1,fs:0,playsinline:1,rel:0,start:Math.floor(from),origin:location.origin},
         events:{
           onReady: e => {
@@ -176,10 +188,10 @@ export class Theater {
   }
   sync(x) {
     const f = this.g, p = this.player; this.serverTime = x.now; if (!f.screen) { if (this.cur) { this.resetPlayer(); this.cur = ''; } return; } if (!f.id) return; const want = spotOf(f, x.now); if(f.id!==this.cur||f.rev!==this.revision){
-      this.revision=f.rev;this.report=false;this.failedTitle='';this.backup=false;this.noted='';return this.restart();
+      this.version='';this.checked=false;this.revision=f.rev;this.report=false;this.failedTitle='';this.backup=false;this.noted='';return this.restart();
     }
     if(this.retryAt&&performance.now()>=this.retryAt)return this.load(f.id,want);
-     if (!this.ready || this.trouble) return; const loud = this.tab.now ? 0 : this.vol; if (this.loud !== loud) { this.loud = loud; p.setVolume(loud); } const st = p.getPlayerState(), at = p.getCurrentTime() || 0, len = p.getDuration() || 0, d = at - want, now = performance.now(), data = p.getVideoData?.() || {}; this.len = len; this.title = data.title || ''; if (this.title && (data.video_id === f.id || hosted(f.id)) && this.noted !== f.id) { this.noted = f.id; this.tab.seen({ id: f.id, title: this.title, by: data.author || '', len: data.isLive ? 0 : Math.round(len), live: !!data.isLive }); } if (data.video_id && data.video_id !== f.id) return; const rate = (r) => { if (this.rate !== r) { this.rate = r; p.setPlaybackRate(r); } };
+     if (!this.ready || this.trouble) return; const loud = this.tab.now ? 0 : this.vol; if (this.loud !== loud) { this.loud = loud; p.setVolume(loud); } const st = p.getPlayerState(), at = p.getCurrentTime() || 0, len = p.getDuration() || 0, d = at - want, now = performance.now(), data = p.getVideoData?.() || {}; this.len = len; this.title = data.title || ''; if (this.title && (data.video_id === (this.version||f.id) || hosted(f.id)) && this.noted !== f.id) { this.noted = f.id; this.tab.seen({ id: this.version||f.id, title: this.title, by: data.author || '', len: data.isLive ? 0 : Math.round(len), live: !!data.isLive }); } if (data.video_id && data.video_id !== (this.version||f.id)) return; const rate = (r) => { if (this.rate !== r) { this.rate = r; p.setPlaybackRate(r); } };
     if(st===1){if(this.waitAt)this.seekT=0;this.tap=false;this.started=true;this.waitAt=0}
     if(!f.on||x.now<f.at){this.waitAt=0;this.tap=false}
     if (len && !data.isLive && want >= len - .4) { this.waitAt=0; if (st === 1) p.pauseVideo(); this.done = true; return; } this.done = false;

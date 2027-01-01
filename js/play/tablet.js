@@ -19,6 +19,21 @@ export class Tablet {
   seen(v) { const had = this.recent.find((q) => q.id === v.id); this.recent = [{ ...v, at: imported(v.id) && had?.at || Date.now() }, ...this.recent.filter((q) => q.id !== v.id)].slice(0, 40); this.keep(); if (this.open && this.tab === 'recent') this.draw(); }
   show(on, x = this.x) { if (on && !this.film.holds(x.mine)) { x.tell('You do not have a tablet yet'); return; } this.x = x; if (this.open === on) return; this.open = on; $('#tablet').hidden = !on; if (on) { document.exitPointerLock?.(); this.load(); $('#tabsearch').focus({ preventScroll: true }); } else { this.stop(); this.msg = ''; this.clear(); document.activeElement?.blur(); } }
   mine() { return !this.film.boss(this.x) || !this.film.g.screen || !!this.own; }
+  replacement(id,retry=true){
+    if(!this.x||!/^[-_a-zA-Z0-9]{11}$/.test(id))return Promise.resolve(null);
+    const n=++this.n;
+    return new Promise(resolve=>{
+      const pending=this.pending ||= new Map();
+      const timer=setTimeout(()=>{pending.delete(n);resolve(null)},9000);
+      pending.set(n,m=>{
+        clearTimeout(timer);pending.delete(n);
+        if(m.err==='wait'&&retry&&!this.off){setTimeout(()=>resolve(this.off?null:this.replacement(id,false)),850);return}
+        const v=m.list?.[0];
+        resolve(v&&v.id!==id&&/^[-_a-zA-Z0-9]{11}$/.test(v.id)?v:null);
+      });
+      this.film.say(this.x,{a:'find',k:'alternate',q:id,n});
+    });
+  }
   alternatives(id,title){
     const known=[...this.got.values()].flatMap(g=>g.list||[]).find(v=>v.id===id);
     this.stop();this.exclude=id;this.chan=null;this.msg='';this.own=false;
@@ -38,6 +53,20 @@ export class Tablet {
       },this.round*1500);
       return;
     }
+    if(!tap&&!this.now.live&&!hosted(this.now.id)&&!this.switched&&!/verification|Invalid|reach YouTube/.test(reason)){
+      const turn=this.turn, original=this.now;
+      this.switched=true;
+      const at=this.yt?.getCurrentTime?.()||original.from||0;
+      this.label('Looking for another upload by this creator…');
+      this.replacement(original.id).then(v=>{
+        if(this.now!==original||this.turn!==turn||this.off||this.yt?.getPlayerState?.()===1)return;
+        if(!v)return this.problem(reason);
+        const row=this.row.map(item=>item.id===original.id?v:item);
+        this.end();this.round=0;this.watch({...v,from:at},row,this.tall,true);
+        this.x.tell('Trying another upload by the same creator');
+      });
+      return;
+    }
     this.label(reason);
     $('#tabretry').hidden=false;$('#tabretry').textContent=tap?'Tap to play':'Retry';
     $('#tabother').hidden=tap;
@@ -45,13 +74,13 @@ export class Tablet {
   search() { this.exclude=''; this.msg = ''; const box = $('#tabsearch'), t = box.value.trim(); if (this.mine() && /[./]/.test(t)) { const v = videoOf(t); if (v) { box.value = ''; return this.watch({ id: v.id, title: '', by: '', from: v.from }, [], t.includes('/shorts/')); } if (/\.(mp4|webm)(\?|#|$)/i.test(t)) return this.warn('Importing plays on the big screen. The one with the remote can do that.'); } if (!this.mine() && /[./]/.test(t) && this.film.open(this.x, t)) { box.value = ''; if (!this.film.importing) return this.show(false); this.tab = 'library'; return this.load(); } if (/^https?:/i.test(t)) return this.warn('That link does not work here. Use YouTube, or a link that ends in .mp4 or .webm.'); this.chan = null; this.q = t.slice(0, 80); if (OWN.includes(this.tab)) this.tab = 'videos'; this.load(); }
   play(v) { if (this.mine()) return this.watch(v, this.list().slice(), this.chan ? this.chan.kind === 'shorts' : this.tab === 'shorts'); this.cast(v); }
   watch(v, list, tall, retry=false) {
-    clearTimeout(this.timer);this.tap=false;if(!retry)this.round=0;
+    clearTimeout(this.timer);this.tap=false;if(!retry){this.round=0;this.switched=false;}
     $('#tabother').hidden=$('#tabretry').hidden=true;
     this.now = v; this.row = list; this.tall = tall; this.clear(); $('#tablet').classList.add('playing'); $('#tabview').hidden = false; $('#tabview').focus({ preventScroll: true }); $('#tabplay').classList.toggle('tall', !!tall); this.label(); const t = this.turn = {}; const item=hosted(v.id),file=this.film.saver&&item?.low||item?.file; if (v.title) this.seen({ id: v.id, title: v.title, by: v.by || '', len: v.len || 0, live: !!v.live, ch: v.ch || '' });
     if (file) { this.end(); const q = document.createElement('video'); q.onerror=()=>{if(this.file===q)this.problem('Video unavailable or expired',false,true)};q.src = file; q.controls = q.autoplay = q.playsInline = true; $('#tabplay').replaceChildren(q); this.file = q; return; }
-    if (this.yt && this.up) { this.yt.loadVideoById({ videoId: v.id, startSeconds: v.from || 0 }); return; } this.end(); const d = document.createElement('div'); d.id = 'tabslot'; $('#tabplay').replaceChildren(d);
+    if (this.yt && this.up) { this.timer=setTimeout(()=>{if(this.turn===t&&this.yt?.getPlayerState?.()===-1)this.problem('Video did not start',false,true)},12000); this.yt.loadVideoById({ videoId: v.id, startSeconds: v.from || 0 }); return; } this.end(); const d = document.createElement('div'); d.id = 'tabslot'; $('#tabplay').replaceChildren(d);
     this.timer=setTimeout(()=>{if(this.turn===t&&!this.up)this.problem('Player unavailable. Check Chrome or network settings.',false,true)},14000);
-    this.film.youtube().then((YT) => { if (this.turn !== t || !this.now || this.yt) return; if (!YT) return this.problem('Could not reach YouTube',false,true); this.yt = new YT.Player('tabslot', { width: 640, height: 360, videoId: this.now.id, host: 'https://www.youtube-nocookie.com', playerVars: { autoplay: 1, playsinline: 1, rel: 0, start: Math.floor(this.now.from || 0), origin: location.origin }, events: { onReady: (e) => { if(e.target!==this.yt)return;clearTimeout(this.timer);this.up = true; if (!this.now) return; e.target.setVolume(this.film.vol); if (e.target.getVideoData?.().video_id !== this.now.id) e.target.loadVideoById(this.now.id); e.target.playVideo(); }, onStateChange: (e) => { if (!this.now||e.target!==this.yt) return; clearTimeout(this.timer); if(e.data===3)this.timer=setTimeout(()=>this.problem('Buffering timed out',false,true),15000); if (e.data === 1) { this.tap=false;$('#tabretry').hidden=$('#tabother').hidden=true;this.label(); const q = this.yt.getVideoData?.(); if (q?.title && q.video_id === this.now.id && !this.now.title) { Object.assign(this.now, { title: q.title, by: q.author || '' }); this.seen({ id: q.video_id, title: q.title, by: q.author || '', len: Math.round(this.yt.getDuration() || 0), live: !!q.isLive }); this.label(); } } if (e.data === 0 && this.tall) { this.yt.seekTo(0); this.yt.playVideo(); } }, onAutoplayBlocked:e=>{if(e.target===this.yt)this.problem('Autoplay paused',true)},onError:e=>{
+    this.film.youtube().then((YT) => { if (this.turn !== t || !this.now || this.yt) return; if (!YT) return this.problem('Could not reach YouTube',false,true); this.yt = new YT.Player('tabslot', { width: 640, height: 360, videoId: this.now.id, host: 'https://www.youtube-nocookie.com', playerVars: { autoplay: 1, playsinline: 1, rel: 0, start: Math.floor(this.now.from || 0), origin: location.origin }, events: { onReady: (e) => { if(e.target!==this.yt)return;clearTimeout(this.timer);this.up = true; if (!this.now) return; e.target.setVolume(this.film.vol); if (e.target.getVideoData?.().video_id !== this.now.id) e.target.loadVideoById(this.now.id); e.target.playVideo(); }, onStateChange: (e) => { if (!this.now||e.target!==this.yt) return; if(e.data===-1)return; clearTimeout(this.timer); if(e.data===3)this.timer=setTimeout(()=>this.problem('Buffering timed out',false,true),15000); if (e.data === 1) { this.tap=false;$('#tabretry').hidden=$('#tabother').hidden=true;this.label(); const q = this.yt.getVideoData?.(); if (q?.title && q.video_id === this.now.id && !this.now.title) { Object.assign(this.now, { title: q.title, by: q.author || '' }); this.seen({ id: q.video_id, title: q.title, by: q.author || '', len: Math.round(this.yt.getDuration() || 0), live: !!q.isLive }); this.label(); } } if (e.data === 0 && this.tall) { this.yt.seekTo(0); this.yt.playVideo(); } }, onAutoplayBlocked:e=>{if(e.target===this.yt)this.problem('Autoplay paused',true)},onError:e=>{
       if(e.target!==this.yt)return;
       const why={2:'Invalid video link',100:'Video private or removed',101:'Creator disabled embedding',150:'Creator disabled embedding',153:'Site verification failed'};
       this.problem(why[e.data]||'Player unavailable',false,!why[e.data]);
@@ -72,6 +101,7 @@ export class Tablet {
   sourceList() { if (this.chan) { const l = this.got.get(this.key())?.list || [], k = this.chan.kind; return l.filter((v) => k === 'live' ? v.live : k === 'shorts' ? !v.live && v.len <= 180 : k === 'videos' ? !v.live && v.len > 180 : true); } return this.tab === 'library' ? [...library.map((v) => ({ id: v.id, title: v.title, by: 'PFP Labs library' })), ...this.recent.filter((v) => imported(v.id)).map((v) => ({ ...v, by: 'Imported, kept for a day' }))] : this.tab === 'recent' ? this.recent : this.tab === 'saved' ? this.saved : this.got.get(this.key())?.list || []; }
   load() { const k = this.key(), own = !this.chan && OWN.includes(this.tab), g = this.got.get(k); if (!own && (!g || g.err || performance.now() - g.at > 9e5)) { this.got.set(k, { busy: true, at: performance.now() }); this.ask(k, this.chan ? { k: 'channel', c: this.chan.id } : { k: this.tab, q: this.q }); } this.draw(); }
   found(m) {
+    if(this.pending?.has(m.n))return this.pending.get(m.n)(m);
     const k = this.asks?.get(m.n); if (!k) return; this.asks.delete(m.n); const g = this.got.get(k), here = this.open && this.key() === k, list = (m.list || []).filter((v) => /^[\w-]{11}$/.test(v.id)).map((v) => ({ ...v, ch: okChan(v.ch) }));
     if (g?.list && g.wait) { g.wait = false; if (!m.err) { const had = new Set(g.list.map((v) => v.id)); g.list.push(...list.filter((v) => !had.has(v.id))); g.next = m.next || ''; } if (here && !this.now) { const y = $('#tabgrid').scrollTop; this.draw(); $('#tabgrid').scrollTop = y; } return; }
     if (m.err === 'wait') { this.got.delete(k); setTimeout(() => { if (this.open && this.key() === k && !this.got.has(k)) this.load(); }, 800); return; } this.got.set(k, m.err ? { err: m.err, at: 0 } : { list, next: m.next || '', page: m.page, at: performance.now() }); if (here) this.draw();
@@ -86,5 +116,5 @@ export class Tablet {
   }
   hold(id, root, yaw, on, rig) { let g = this.all.get(id); if (!g) { g = this.prop(); this.all.set(id, g); this.film.map.group.add(g); } g.userData.seen = true; const b = rig?.b; g.visible = on && !!b; if (!g.visible) return; const s = root.scale.x || 1, l = this.hl ||= new THREE.Vector3(), r = this.hr ||= new THREE.Vector3(); root.updateMatrixWorld(true); b['hand.L'].getWorldPosition(l); b['hand.R'].getWorldPosition(r); g.position.copy(l).add(r).multiplyScalar(.5); g.position.x += Math.sin(yaw) * .07 * s; g.position.y += .09 * s; g.position.z += Math.cos(yaw) * .07 * s; g.rotation.set(-.55, yaw + Math.PI, 0, 'YXZ'); g.scale.setScalar(s * Math.max(.7, Math.min(1.15, (l.distanceTo(r) - .03 * s) / (.46 * s)))); }
   sweep() { for (const [id, g] of this.all) { if (!g.userData.seen) { g.removeFromParent(); this.all.delete(id); } g.userData.seen = false; } }
-  free() { this.show(false); this.end(); for (const g of this.all.values()) g.removeFromParent(); this.all.clear(); }
+  free() { this.off=true;this.show(false); this.end(); for (const g of this.all.values()) g.removeFromParent(); this.all.clear(); }
 }
