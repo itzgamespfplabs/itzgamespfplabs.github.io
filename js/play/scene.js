@@ -55,10 +55,16 @@ async function loadMap(){
       if(tri.getArea()<1e-8||Math.min(a.y,b.y,c.y)>data.top)continue;
       const n=tri.getNormal(new V());
       if(data.mesh && bark && Math.min(a.y,b.y,c.y)>4.4){
-        const [u,v,w]=[[a,b,c],[b,c,a],[c,a,b]].sort((l,r)=>l[0].distanceToSquared(l[1])-r[0].distanceToSquared(r[1]))[0];
-        const start=u.clone().lerp(v,.5), width=u.distanceTo(v),length=start.distanceTo(w);
-        if(width>.1 && width<.53 && length>1.2 && length<5 && Math.abs(start.y-w.y)<length*.45 && n.y<-.3){
-          triangles.push({t:'c',kind:'branch',a:start.toArray(),b:w.toArray(),r:width*.45,sensor:true});
+        const ab=a.distanceToSquared(b),bc=b.distanceToSquared(c),ca=c.distanceToSquared(a);
+        let u=a,v=b,w=c;
+        if(bc<ab&&bc<=ca){u=b;v=c;w=a}
+        else if(ca<ab&&ca<bc){u=c;v=a;w=b}
+        const width=u.distanceTo(v);
+        if(width>.1&&width<.53&&n.y<-.3){
+          const start=u.clone().lerp(v,.5),length=start.distanceTo(w);
+          if(length>1.2 && length<5 && Math.abs(start.y-w.y)<length*.45){
+            triangles.push({t:'c',kind:'branch',a:start.toArray(),b:w.toArray(),r:width*.45,sensor:true});
+          }
         }
       }
       const doubleWall=Math.abs(a.x-24.7)<4 && Math.abs(a.z-11.15)<3.4 && Math.abs(n.y)<.2;

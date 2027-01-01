@@ -206,7 +206,7 @@ const alive=()=>[...people.values()].filter(o=>o.id!==mine&&!o.out&&o.s).sort((a
 function nextWatch(d=1){const l=alive();if(!l.length){watch=0;return}const i=l.findIndex(o=>o.id===watch);watch=l[i<0?(d>0?0:l.length-1):(i+d+l.length)%l.length].id}
 function watched(now){if(!ghost()){if(watchFrom){watchFrom=watch=0;if(body){body.soar=wings;body.put(spawn(mine-1));aim.set(body.p.x,body.p.y+.56,body.p.z)}}return null}if(!watchFrom)watchFrom=now+1700;if(now<watchFrom)return null;const o=people.get(watch);if(!o||o.out||!o.s)nextWatch();return people.get(watch)||null}
 function setEvent(e){event=e;ammo={mag:12,spare:36,end:0};hearts=3;downAt=0;show??=new Show(scene,calm,[...mapParts,...(signParts||[])]);if(e){show.begin(e);warm(...show.needs)}else{show.end();$('#deep').hidden=$('#flash').hidden=true;sight=false}drawBoss()}
-const showWorld={move:()=>body&&!iced&&!typing&&!bossOpen&&$('#pause').hidden?input():{x:0,z:0,jump:false},drown:()=>link?.send({t:'drown'}),deep:k=>hidden($('#deep'),!k),play:(id,l,at)=>sample(id,l,at||null),loop:(id,l)=>loop(id,l>.02&&!cine,l),shake:v=>{if(v>0)shake=Math.max(shake,calm.matches?v*.3:v)},white:k=>{const f=$('#flash');if(k>0)f.style.opacity=k;hidden(f,!(k>0))},say:t=>banner(t,'win'),count:(t,n)=>{if(state!=='play')return;banner(`${t} in ${n}`,'hot');sample('bombTick',.8)},spawn:()=>spawn(mine-1),recenter:()=>{aim.set(body.p.x,body.p.y+.56,body.p.z);sendT=0},
+const showWorld={move:()=>body&&!iced&&!typing&&!bossOpen&&$('#pause').hidden?input():{x:0,z:0,jump:false},drown:()=>link?.send({t:'drown'}),deep:k=>hidden($('#deep'),!k),play:(id,l,at)=>sample(id,l,at||null),loop:(id,l)=>loop(id,l>.02&&!cine,l),shake:v=>{if(v>0)shake=Math.max(shake,calm.matches?v*.3:v)},white:k=>{const f=$('#flash');if(k>0)f.style.opacity=k;hidden(f,!(k>0))},say:t=>banner(t,'win'),tell:t=>note(t),count:(t,n)=>{if(state!=='play')return;banner(`${t} in ${n}`,'hot');sample('bombTick',.8)},spawn:()=>spawn(mine-1),recenter:()=>{aim.set(body.p.x,body.p.y+.56,body.p.z);sendT=0},
   hurt(v){if(!body||performance.now()<downAt||show?.raidDone||iced)return;link.send({t:'ow'});shake=Math.max(shake,.8);body.v.x+=v.x*.35;body.v.z+=v.z*.35;body.v.y=Math.max(body.v.y,1.6);sample('tagged',.5)},
   shove(v,why){const t=performance.now();if(!body||t<shoveT||iced||cine||ghost())return;shoveT=t+1100;const ev=body.ev;body.put(body.p);body.ev=ev;[body.v.x,body.v.y,body.v.z]=v;body.mode='air';body.fire(EV.pad);shake=Math.max(shake,1);fov+=8;if(why)note(why)}};
 function fire(){
@@ -493,6 +493,7 @@ function on(m) {
   if(m.t==='boss'){beast=m;return}
   if(m.t==='ammo'){ammo={mag:m.mag,spare:m.spare,end:m.load?performance.now()+m.load:0};if(m.plus&&state==='play'){const b=$('#ammo');b.dataset.plus='+'+m.plus;b.classList.remove('got');void b.offsetWidth;b.classList.add('got');sample('reload',.35)}return}
   if(m.t==='load'){const o=people.get(m.id);if(o){o.loadMs=m.ms;o.loadEnd=performance.now()+m.ms}sample('reload',m.id===mine?.8:.35,m.id===mine?null:o?.s?.p);return}
+  if(m.t==='part'){if(event)event.gone=m.gone;return}
   if(m.t==='raid'){show?.troop(m);return}
   if(m.t==='bolt'){show?.bolt(m);return}
   if(m.t==='pew'){show?.pew(m,showCtx());return}

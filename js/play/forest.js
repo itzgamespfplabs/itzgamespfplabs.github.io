@@ -1,6 +1,6 @@
 import * as THREE from '../../lib/three.module.js';
 
-const stride=48*3;
+const stride=12*3, block=4;
 
 function partition(mesh,vertices){
   const source=mesh.geometry, index=source.index;
@@ -11,10 +11,16 @@ function partition(mesh,vertices){
     for(let j=i;j<end;j++)box.expandByPoint(vertices[index.array[j]]);
     boxes.push(box.expandByScalar(.012));
   }
-  return boxes;
+  const regions=[];
+  for(let i=0;i<boxes.length;i+=block){
+    const bounds=new THREE.Box3();
+    for(let j=i;j<Math.min(i+block,boxes.length);j++)bounds.union(boxes[j]);
+    regions.push(bounds);
+  }
+  return {boxes,regions};
 }
 
-function prepare(mesh,boxes){
+function prepare(mesh,{boxes,regions}){
   const source=mesh.geometry;
   const proxy=new THREE.Mesh(source,mesh.material);
   proxy.matrixWorld.copy(mesh.matrixWorld);
@@ -28,13 +34,29 @@ function prepare(mesh,boxes){
   draw.boundingSphere=source.boundingSphere;
   mesh.geometry=draw;
   const flags=new Uint8Array(boxes.length);
+  const previous=new Int8Array(regions.length);
   let version=-1;
   function update(frustum,moved){
     let changed=version!==indices.version;
     if(!moved&&!changed)return;
-    for(let i=0;i<boxes.length;i++){
-      const on=frustum.intersectsBox(boxes[i])?1:0;
-      if(on!==flags[i]){flags[i]=on;changed=true}
+    if(moved)for(let k=0;k<regions.length;k++){
+      const region=regions[k],a=region.min,b=region.max;
+      let state=1;
+      for(const p of frustum.planes){
+        const {x,y,z}=p.normal;
+        const lo=x*(x<0?b.x:a.x)+y*(y<0?b.y:a.y)+z*(z<0?b.z:a.z)+p.constant;
+        if(lo>=0)continue;
+        if(x*(x<0?a.x:b.x)+y*(y<0?a.y:b.y)+z*(z<0?a.z:b.z)+p.constant<0){state=0;break}
+        state=-1;
+      }
+      const start=k*block,end=Math.min(start+block,boxes.length);
+      if(state>=0){
+        if(previous[k]!==state){flags.fill(state,start,end);changed=true}
+      }else for(let i=start;i<end;i++){
+        const on=frustum.intersectsBox(boxes[i])?1:0;
+        if(on!==flags[i]){flags[i]=on;changed=true}
+      }
+      previous[k]=state;
     }
     if(!changed)return;
     version=indices.version;
@@ -56,11 +78,11 @@ function prepare(mesh,boxes){
   }
   proxy.raycast=function(ray,hits){
     try{
-      for(let i=0;i<boxes.length;){
-        if(!ray.ray.intersectsBox(boxes[i])){i++;continue}
-        const start=i*stride;
-        while(++i<boxes.length&&ray.ray.intersectsBox(boxes[i])){}
-        source.setDrawRange(start,i*stride-start);
+      for(let i=0;i<regions.length;){
+        if(!ray.ray.intersectsBox(regions[i])){i++;continue}
+        const start=i*stride*block;
+        while(++i<regions.length&&ray.ray.intersectsBox(regions[i])){}
+        source.setDrawRange(start,i*stride*block-start);
         THREE.Mesh.prototype.raycast.call(this,ray,hits);
       }
     }finally{source.setDrawRange(0,Infinity)}

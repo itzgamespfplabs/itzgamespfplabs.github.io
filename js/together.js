@@ -1,5 +1,5 @@
 const dev = ['localhost', '127.0.0.1'].includes(location.hostname) && new URLSearchParams(location.search).has('dev');
-const HOST = dev ? 'ws://127.0.0.1:8787' : 'wss://branch-bandits.itzgame-pfplabs.workers.dev';
+const HOST = dev ? 'ws://127.0.0.1:8787' : location.hostname.endsWith('.workers.dev') && location.hostname.startsWith('pfp-labs.') ? 'wss://branch-bandits.' + location.hostname.slice(9) : 'wss://pfp-labs-forest.pages.dev';
 
 export const OPEN = dev;
 const ABC = 'BCDFGHJKLMNPQRSTVWXZ', KEY = 'pfp-duo-room';

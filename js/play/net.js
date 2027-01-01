@@ -1,4 +1,4 @@
-export const LIVE = 'wss://branch-bandits.itzgame-pfplabs.workers.dev';
+export const LIVE = location.hostname.endsWith('.workers.dev') && location.hostname.startsWith('pfp-labs.') ? 'wss://branch-bandits.' + location.hostname.slice(9) : 'wss://pfp-labs-forest.pages.dev';
 const local = ['localhost', '127.0.0.1'].includes(location.hostname);
 export const HOST = local && new URLSearchParams(location.search).has('dev') ? 'ws://127.0.0.1:8787' : LIVE;
 export async function quick(kind) { const r = await fetch(HOST.replace(/^ws/, 'http') + '/quick' + (kind && kind !== 'classic' ? '?mode=' + kind : ''), { signal: AbortSignal.timeout(9000) }); if (!r.ok) throw new Error('quick'); return (await r.json()).code; }
