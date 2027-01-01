@@ -816,6 +816,7 @@ export class Bandit {
       pose.torso=[blend(pose.torso[0],2+2*wob,k),blend(pose.torso[1],0,k),blend(pose.torso[2],4*sin(this.age*2.2),k)];pose.y=blend(pose.y||0,.03*wob,k);
       for(const side of ['L','R']){const sign=side==='L'?1:-1,a=pose[side],to=[sign*(.4+.05*fast),-.12+.05*wob+.1*fast,.1-.3*fast];a.t=a.t.map((v,i)=>blend(v,to[i],k))}
     }
+    if(this.armed&&!s.emote&&s.mode!=='climb'&&s.mode!=='pinch'){const a=pose.R,up=-(s.viewPitch||0);if(pose===this.lastPose)this.lastPose=clonePose(pose);pose.R={...a,t:[-.17,.2+.3*sin(up),.46*cos(up)],p:[-1,-.6,-.2],d:[[0,sin(up),cos(up)],[1,0,0]],f:.75,i:.35,th:.6}}
     snowPose(this,s,pose);
     g.applyPose(pose);
     followSnow(this,this.root.parent);

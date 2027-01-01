@@ -6,11 +6,12 @@ import { REST_POSE, clonePose } from '../engine.js';
 import { animOf, sample as animate } from '../anims.js';
 import { POSES } from '../poses.js';
 
-const ease = (x) => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); }, span = (t, a, b) => Math.max(0, Math.min(1, (t - a) / (b - a)));
+export const ease = (x) => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); }, span = (t, a, b) => Math.max(0, Math.min(1, (t - a) / (b - a)));
 const arm = (t, d, palm, p, f = 1) => ({ t, h: [0, 0, 0], d: [d, palm], p, f, i: f, th: f });
 const P = (torso, head, L, Rt) => ({ torso, head, y: 0, L, R: Rt }), loose = () => clonePose(REST_POSE).L;
-const CARRY = P([0, 0, 0], [0, 0, 0], loose(), arm([-.2, .16, .3], [-.05, .75, .65], [1, 0, 0], [-.7, -1, -.2])), WIND = P([-16, 8, 0], [10, -6, 0], arm([.02, .72, .06], [0, .9, -.45], [-1, 0, 0], [1, .2, .3]), arm([-.12, .78, .02], [0, .85, -.55], [1, 0, 0], [-1, .2, .3])), SLAM = P([34, 0, 0], [-16, 0, 0], arm([.07, .0, .52], [0, -.8, .6], [-1, 0, 0], [1, .2, 0]), arm([-.06, -.04, .6], [0, -.8, .6], [1, 0, 0], [-1, .2, 0]));
-const mix = (a, b, k) => Array.isArray(a) ? a.map((v, i) => mix(v, b[i], k)) : typeof a === 'number' ? a + ((b ?? a) - a) * k : a && typeof a === 'object' ? Object.fromEntries(Object.keys(a).map((n) => [n, n in (b || {}) ? mix(a[n], b[n], k) : a[n]])) : a;
+const CARRY = P([0, 0, 0], [0, 0, 0], loose(), arm([-.2, .16, .3], [-.05, .75, .65], [1, 0, 0], [-.7, -1, -.2]));
+export const WIND = P([-16, 8, 0], [10, -6, 0], arm([.02, .72, .06], [0, .9, -.45], [-1, 0, 0], [1, .2, .3]), arm([-.12, .78, .02], [0, .85, -.55], [1, 0, 0], [-1, .2, .3])), SLAM = P([34, 0, 0], [-16, 0, 0], arm([.07, .0, .52], [0, -.8, .6], [-1, 0, 0], [1, .2, 0]), arm([-.06, -.04, .6], [0, -.8, .6], [1, 0, 0], [-1, .2, 0]));
+export const mix = (a, b, k) => Array.isArray(a) ? a.map((v, i) => mix(v, b[i], k)) : typeof a === 'number' ? a + ((b ?? a) - a) * k : a && typeof a === 'object' ? Object.fromEntries(Object.keys(a).map((n) => [n, n in (b || {}) ? mix(a[n], b[n], k) : a[n]])) : a;
 const models = {};
 export const loadHammer = (w = 'ban') => models[w] ||= import('../../lib/GLTFLoader.js').then((m) => new m.GLTFLoader().loadAsync(`models/${w}-hammer.glb`)).then((g) => { let mesh; g.scene.traverse((o) => { if (o.isMesh) mesh = o; }); mesh.material = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }); mesh.castShadow = true; return mesh; }).catch(() => { models[w] = null; return null; });
 function prop(w) { const g = new THREE.Group(); loadHammer(w).then((m) => { if (!m) return; const o = m.clone(); o.position.y = .62; g.add(o); }); return g; }

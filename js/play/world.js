@@ -1,8 +1,9 @@
 export let RW = 44, TOP = 21;
 export const rng = (a) => () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 const ease = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-let map=null;
+let map=null,away=null;
 export function ground(x,z){
+  if(away)return away.ground(x,z);
   if(map){
     let g=map.floor;
     for(const c of terrain.get(key(x,z))||NONE){
@@ -91,6 +92,10 @@ export function extend(list){
   CELL=1.25;
   for(const c of list)cols.push(c);
   index();
+}
+export function swapWorld(next){
+  if(next&&!away){away={ground:next.ground,spawns:next.spawns,cols:cols.slice(),pads:pads.slice(),RW,TOP,map,CELL};cols.length=0;for(const c of next.cols)cols.push({...c});pads.length=0;RW=next.radius;TOP=next.top;map=null;CELL=4;index()}
+  else if(!next&&away){const o=away;away=null;cols.length=0;for(const c of o.cols)cols.push(c);pads.push(...o.pads);RW=o.RW;TOP=o.TOP;map=o.map;CELL=o.CELL;index()}
 }
 export function install(data,triangles){
   const next=data.cols.map(c=>c.t==='b'?{...c,cs:Math.cos(c.yaw),sn:Math.sin(c.yaw)}:c);
@@ -214,7 +219,7 @@ export function clear(x, y, z, r, thin = false) {
   return true;
 }
 export function reach(x, y, z, dx, dy, dz, len) { let d = 0.4; for (; d < len; d += 0.2) if (!clear(x + dx * d, y + dy * d, z + dz * d, 0.16, true)) return Math.max(0.5, d - 0.25); return len; }
-export function spawn(k) { if(map){const [x,y,z]=map.spawns[k%map.spawns.length];return {x,y,z}} const a = k * 2.399 + 0.7, d = 8.2 + (k % 3) * 1.3; for (let i = 0; i < 30; i++) { const x = Math.cos(a + i * 0.4) * d, z = Math.sin(a + i * 0.4) * d, y = ground(x, z) + 0.6; if (clear(x, y, z, 0.5)) return { x, y, z }; } return { x: 8, y: 3, z: 8 }; }
+export function spawn(k) { if(away){const [x,y,z]=away.spawns[k%away.spawns.length];return {x,y:y+.5,z}} if(map){const [x,y,z]=map.spawns[k%map.spawns.length];return {x,y,z}} const a = k * 2.399 + 0.7, d = 8.2 + (k % 3) * 1.3; for (let i = 0; i < 30; i++) { const x = Math.cos(a + i * 0.4) * d, z = Math.sin(a + i * 0.4) * d, y = ground(x, z) + 0.6; if (clear(x, y, z, 0.5)) return { x, y, z }; } return { x: 8, y: 3, z: 8 }; }
 
 export function inVoid(p){
   return map?.mesh&&p.y<=map.floor+.421&&ground(p.x,p.z)===map.floor;

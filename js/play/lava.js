@@ -1,20 +1,20 @@
 import * as THREE from '../../lib/three.module.js';
 
 const N = 90, warm = new THREE.Color(0xff5a14), low = new THREE.Color(0xff3c08);
-export const lit = { y: { value: -99 }, k: { value: 0 }, t: { value: 0 }, s: { value: new THREE.Vector4() }, d: { value: new THREE.Vector4() }, p: { value: 0 } };
+export const lit = { y: { value: -99 }, k: { value: 0 }, t: { value: 0 }, s: { value: new THREE.Vector4() }, d: { value: new THREE.Vector4() }, p: { value: 0 }, b: { value: 0 }, bp: { value: new THREE.Vector3() }, bd: { value: new THREE.Vector3(0, 0, 1) }, bc: { value: new THREE.Color(1, 1, 1) } };
 const known = new WeakSet();
 export function litByLava(m) {
   if (!m || known.has(m) || !(m.isMeshLambertMaterial || m.isMeshPhongMaterial || m.isMeshStandardMaterial)) return; known.add(m);
   const before = m.onBeforeCompile, key = Object.hasOwn(m, 'customProgramCacheKey') ? m.customProgramCacheKey.bind(m) : () => before.toString();
   m.onBeforeCompile = function (s, r) {
-    before.call(this, s, r); s.uniforms.uLavaY = lit.y; s.uniforms.uLavaK = lit.k; s.uniforms.uLavaT = lit.t; s.uniforms.uSpot = lit.s; s.uniforms.uDisco = lit.d; s.uniforms.uBeat = lit.p;
+    before.call(this, s, r); s.uniforms.uLavaY = lit.y; s.uniforms.uLavaK = lit.k; s.uniforms.uLavaT = lit.t; s.uniforms.uSpot = lit.s; s.uniforms.uDisco = lit.d; s.uniforms.uBeat = lit.p; s.uniforms.uTorch = lit.b; s.uniforms.uTorchP = lit.bp; s.uniforms.uTorchD = lit.bd; s.uniforms.uTorchC = lit.bc;
     s.vertexShader = 'varying vec3 vLavaAt;\n' + s.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
       vec4 lavaAt=vec4(transformed,1.);
       #ifdef USE_INSTANCING
         lavaAt=instanceMatrix*lavaAt;
       #endif
       vLavaAt=(modelMatrix*lavaAt).xyz;`);
-    s.fragmentShader = 'uniform float uLavaY,uLavaK,uLavaT,uBeat;uniform vec4 uSpot,uDisco;varying vec3 vLavaAt;\n' + s.fragmentShader.replace('#include <opaque_fragment>', `if(uLavaK>.001){
+    s.fragmentShader = 'uniform float uLavaY,uLavaK,uLavaT,uBeat;uniform vec4 uSpot,uDisco;uniform float uTorch;uniform vec3 uTorchP,uTorchD,uTorchC;varying vec3 vLavaAt;\n' + s.fragmentShader.replace('#include <opaque_fragment>', `if(uLavaK>.001){
         float lh=max(0.,vLavaAt.y-uLavaY),up=dot(normalize(normal),normalize((viewMatrix*vec4(0.,1.,0.,0.)).xyz));
         float lf=(exp(-lh*.16)*.75+exp(-lh*.9)*.9)*(.62-.38*up)*(.9+.1*sin(uLavaT*3.+vLavaAt.x*.7+vLavaAt.z*.5));
         outgoingLight+=(diffuseColor.rgb*.85+.06)*vec3(1.75,.46,.07)*lf*uLavaK;
@@ -24,6 +24,10 @@ export function litByLava(m) {
         vec2 dg=vec2(da*4.1381,de*5.);vec2 dc=floor(dg),df=fract(dg)-.5;float dh=fract(dc.x*.31+dc.y*.47+uBeat*.06);
         vec3 dk=clamp(abs(fract(dh+vec3(0.,.667,.333))*6.-3.)-1.,0.,1.);float ds=smoothstep(.4,.24,length(df))*exp(-dr*.035);float dp=smoothstep(.3,.62,length(dv.xz));ds=mix(.55,ds,dp);dk=mix(clamp(abs(fract(uBeat*.09+vec3(0.,.667,.333))*6.-3.)-1.,0.,1.),dk,dp);
         outgoingLight=mix(outgoingLight,outgoingLight*.62+(diffuseColor.rgb*.8+.1)*dk*ds*1.15,uDisco.w);
+      }
+      if(uTorch>.001){
+        vec3 tv=vLavaAt-uTorchP;float td=length(tv);float ta=dot(tv/max(td,.01),uTorchD);
+        outgoingLight+=diffuseColor.rgb*uTorchC*(smoothstep(.86,.965,ta)*1.5/(1.+td*td*.011)+.16*smoothstep(3.2,.4,td))*uTorch;
       }
       if(uSpot.w>.001){
         float sr=length(vLavaAt.xz-uSpot.xz),si=smoothstep(1.6,1.05,sr)*step(uSpot.y-3.,vLavaAt.y)*step(vLavaAt.y,uSpot.y+4.);

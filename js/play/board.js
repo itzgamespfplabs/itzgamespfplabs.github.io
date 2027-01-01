@@ -62,14 +62,14 @@ export class Board {
   const c=this.canvas.getContext('2d');c.clearRect(0,0,512,512);
   write(c,code?'ROOM '+code:'PFP LABS',22,28,4,white,300);
   write(c,players.length+'/10',405,32,3);
-  write(c,({bomb:'BOMB TAG',lava:'FLOOR IS LAVA',hide:'HIDE AND SEEK',prop:'PROP HUNT',tag:'TAG',infection:'INFECTION',free:'FREE ROAM'})[mode]+(easy?' / EASY':''),23,72,2,soft);
+  write(c,({bomb:'BOMB TAG',lava:'FLOOR IS LAVA',hide:'HIDE AND SEEK',prop:'PROP HUNT',horror:'HORROR MODE',event:'LIVE EVENT',tag:'TAG',infection:'INFECTION',free:'FREE ROAM'})[mode]+(easy?' / EASY':''),23,72,2,soft);
   c.fillStyle=soft;c.fillRect(22,99,468,2);
-  for(const [s,x] of [['PLAYER',23],['COLOR',247],['STATE',318],['TAGS',390],[['bomb','lava','hide','prop'].includes(mode)?'WINS':'BEST',448]])write(c,s,x,114,2);
+  for(const [s,x] of [['PLAYER',23],['COLOR',247],['STATE',318],['TAGS',390],[['bomb','lava','hide','prop','horror','event'].includes(mode)?'WINS':'BEST',448]])write(c,s,x,114,2);
   players.slice(0,10).forEach((p,i)=>{
    const y=147+i*31;
    write(c,p.name,23,y,3,white,210);
    c.fillStyle=white;c.fillRect(263,y+1,19,19);c.fillStyle=rgb(p.color);c.fillRect(265,y+3,15,15);
-   write(c,p.hot?(mode==='bomb'?'BOMB':mode==='tag'?'IT':mode==='hide'||mode==='prop'?'SEEKER':'LAVA'):(p.out?'OUT':p.bot?'BOT':'-'),318,y+4,2,p.hot?'#ffcd94':soft);
+   write(c,p.hot?(mode==='bomb'?'BOMB':mode==='tag'?'IT':mode==='horror'?'MONSTER':mode==='hide'||mode==='prop'?'SEEKER':'LAVA'):(p.out?'OUT':p.bot?'BOT':'-'),318,y+4,2,p.hot?'#ffcd94':soft);
    write(c,p.tags,396,y+4,2,white,39);write(c,p.best||'-',448,y+4,2,soft,45);
   });
   this.map.needsUpdate=true;
