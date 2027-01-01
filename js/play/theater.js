@@ -62,6 +62,7 @@ export class Theater {
   }
   fail(code){
     if(this.trouble||this.off||!this.g?.screen||this.cur!==this.g.id)return;
+    this.tab.availability(this.version||this.cur,code);
     const match=library.find(v=>v.youtubeId===this.cur);
     this.failedTitle=this.title||this.failedTitle;
     this.ticket={};
@@ -192,7 +193,7 @@ export class Theater {
     }
     if(this.retryAt&&performance.now()>=this.retryAt)return this.load(f.id,want);
      if (!this.ready || this.trouble) return; const loud = this.tab.now ? 0 : this.vol; if (this.loud !== loud) { this.loud = loud; p.setVolume(loud); } const st = p.getPlayerState(), at = p.getCurrentTime() || 0, len = p.getDuration() || 0, d = at - want, now = performance.now(), data = p.getVideoData?.() || {}; this.len = len; this.title = data.title || ''; if (this.title && (data.video_id === (this.version||f.id) || hosted(f.id)) && this.noted !== f.id) { this.noted = f.id; this.tab.seen({ id: this.version||f.id, title: this.title, by: data.author || '', len: data.isLive ? 0 : Math.round(len), live: !!data.isLive }); } if (data.video_id && data.video_id !== (this.version||f.id)) return; const rate = (r) => { if (this.rate !== r) { this.rate = r; p.setPlaybackRate(r); } };
-    if(st===1){if(this.waitAt)this.seekT=0;this.tap=false;this.started=true;this.waitAt=0}
+    if(st===1){if(!this.started&&data.video_id)this.tab.availability(data.video_id,0);if(this.waitAt)this.seekT=0;this.tap=false;this.started=true;this.waitAt=0}
     if(!f.on||x.now<f.at){this.waitAt=0;this.tap=false}
     if (len && !data.isLive && want >= len - .4) { this.waitAt=0; if (st === 1) p.pauseVideo(); this.done = true; return; } this.done = false;
     if (!f.on || x.now < f.at) { if (st === 1 || st === 3) p.pauseVideo(); rate(1); if (!data.isLive && Math.abs(d) > .4 && now > this.seekT) { this.seekT = now + 1500; p.seekTo(want, true); } return; }

@@ -5,6 +5,13 @@ const $ = (q) => document.querySelector(q), OWN = ['library', 'recent', 'saved']
 const WHY = { key: 'YouTube search is not set up yet. You can still paste a link at the top, or use Recent and Saved.', limit: 'The searches for today are used up. Recent, Saved and links still work.', down: 'YouTube did not answer. Please try again.', words: 'Please search for something else.', wait: 'One moment, then try again.', gone: 'This channel could not be opened.', slow: 'You searched a lot. Wait a few minutes, or scroll the tabs.' };
 export class Tablet {
   constructor(film) {
+    this.hiddenVideos=new Map();
+    try{
+      const cached=JSON.parse(localStorage.getItem('film-hidden-v1')||'[]');
+      for(const [id,until] of cached.slice(-300)){
+        if(/^[-_a-zA-Z0-9]{11}$/.test(id)&&Number.isFinite(until)&&until>Date.now())this.hiddenVideos.set(id,until);
+      }
+    }catch{}
     this.film = film; this.all = new Map(); this.open = false; this.tab = 'videos'; this.q = ''; this.got = new Map(); this.n = 0; let s = null; try { s = JSON.parse(localStorage.getItem('bb-tapes')); } catch {} const ok = (l) => (Array.isArray(l) ? l : []).filter((v) => v && good(v.id) && (!imported(v.id) || Date.now() - v.at < DAY)).map((v) => ({ at: Number(v.at) || 0, id: v.id, title: String(v.title || '').slice(0, 120), by: String(v.by || '').slice(0, 60), len: Number(v.len) || 0, live: !!v.live, ch: okChan(v.ch) })); this.recent = ok(s?.recent).slice(0, 40); this.saved = ok(s?.saved).slice(0, 100);
     $('#tabother').onclick=()=>this.alternatives(this.now.id,this.now.title);
     $('#tabretry').onclick=()=>{
@@ -19,6 +26,25 @@ export class Tablet {
   seen(v) { const had = this.recent.find((q) => q.id === v.id); this.recent = [{ ...v, at: imported(v.id) && had?.at || Date.now() }, ...this.recent.filter((q) => q.id !== v.id)].slice(0, 40); this.keep(); if (this.open && this.tab === 'recent') this.draw(); }
   show(on, x = this.x) { if (on && !this.film.holds(x.mine)) { x.tell('You do not have a tablet yet'); return; } this.x = x; if (this.open === on) return; this.open = on; $('#tablet').hidden = !on; if (on) { document.exitPointerLock?.(); this.load(); $('#tabsearch').focus({ preventScroll: true }); } else { this.stop(); this.msg = ''; this.clear(); document.activeElement?.blur(); } }
   mine() { return !this.film.boss(this.x) || !this.film.g.screen || !!this.own; }
+  blocked(id){
+    return (this.hiddenVideos.get(id)||0)>Date.now();
+  }
+  availability(id,code){
+    if(!/^[-_a-zA-Z0-9]{11}$/.test(id))return;
+    if(code===0){
+      if(!this.hiddenVideos.delete(id))return;
+    }else{
+      if(![100,101,150].includes(code))return;
+      this.hiddenVideos.delete(id);
+      this.hiddenVideos.set(id,Date.now()+86400000);
+      if(this.hiddenVideos.size>300)this.hiddenVideos.delete(this.hiddenVideos.keys().next().value);
+    }
+    try{localStorage.setItem('film-hidden-v1',JSON.stringify([...this.hiddenVideos]))}catch{}
+    if(this.open&&!this.now){
+      const grid=$('#tabgrid'),y=grid.scrollTop;
+      this.draw();grid.scrollTop=y;
+    }
+  }
   replacement(id,retry=true){
     if(!this.x||!/^[-_a-zA-Z0-9]{11}$/.test(id))return Promise.resolve(null);
     const n=++this.n;
@@ -29,7 +55,7 @@ export class Tablet {
         clearTimeout(timer);pending.delete(n);
         if(m.err==='wait'&&retry&&!this.off){setTimeout(()=>resolve(this.off?null:this.replacement(id,false)),850);return}
         const v=m.list?.[0];
-        resolve(v&&v.id!==id&&/^[-_a-zA-Z0-9]{11}$/.test(v.id)?v:null);
+        resolve(v&&!this.blocked(v.id)&&v.id!==id&&/^[-_a-zA-Z0-9]{11}$/.test(v.id)?v:null);
       });
       this.film.say(this.x,{a:'find',k:'alternate',q:id,n});
     });
@@ -53,6 +79,7 @@ export class Tablet {
       },this.round*1500);
       return;
     }
+    if(!tap&&again&&!hosted(this.now.id)&&!this.up)this.end();
     if(!tap&&!this.now.live&&!hosted(this.now.id)&&!this.switched&&!/verification|Invalid|reach YouTube/.test(reason)){
       const turn=this.turn, original=this.now;
       this.switched=true;
@@ -80,13 +107,17 @@ export class Tablet {
     if (file) { this.end(); const q = document.createElement('video'); q.onerror=()=>{if(this.file===q)this.problem('Video unavailable or expired',false,true)};q.src = file; q.controls = q.autoplay = q.playsInline = true; $('#tabplay').replaceChildren(q); this.file = q; return; }
     if (this.yt && this.up) { this.timer=setTimeout(()=>{if(this.turn===t&&this.yt?.getPlayerState?.()===-1)this.problem('Video did not start',false,true)},12000); this.yt.loadVideoById({ videoId: v.id, startSeconds: v.from || 0 }); return; } this.end(); const d = document.createElement('div'); d.id = 'tabslot'; $('#tabplay').replaceChildren(d);
     this.timer=setTimeout(()=>{if(this.turn===t&&!this.up)this.problem('Player unavailable. Check Chrome or network settings.',false,true)},14000);
-    this.film.youtube().then((YT) => { if (this.turn !== t || !this.now || this.yt) return; if (!YT) return this.problem('Could not reach YouTube',false,true); this.yt = new YT.Player('tabslot', { width: 640, height: 360, videoId: this.now.id, host: 'https://www.youtube-nocookie.com', playerVars: { autoplay: 1, playsinline: 1, rel: 0, start: Math.floor(this.now.from || 0), origin: location.origin }, events: { onReady: (e) => { if(e.target!==this.yt)return;clearTimeout(this.timer);this.up = true; if (!this.now) return; e.target.setVolume(this.film.vol); if (e.target.getVideoData?.().video_id !== this.now.id) e.target.loadVideoById(this.now.id); e.target.playVideo(); }, onStateChange: (e) => { if (!this.now||e.target!==this.yt) return; if(e.data===-1)return; clearTimeout(this.timer); if(e.data===3)this.timer=setTimeout(()=>this.problem('Buffering timed out',false,true),15000); if (e.data === 1) { this.tap=false;$('#tabretry').hidden=$('#tabother').hidden=true;this.label(); const q = this.yt.getVideoData?.(); if (q?.title && q.video_id === this.now.id && !this.now.title) { Object.assign(this.now, { title: q.title, by: q.author || '' }); this.seen({ id: q.video_id, title: q.title, by: q.author || '', len: Math.round(this.yt.getDuration() || 0), live: !!q.isLive }); this.label(); } } if (e.data === 0 && this.tall) { this.yt.seekTo(0); this.yt.playVideo(); } }, onAutoplayBlocked:e=>{if(e.target===this.yt)this.problem('Autoplay paused',true)},onError:e=>{
-      if(e.target!==this.yt)return;
+    this.film.youtube().then((YT) => { if (this.turn !== t || !this.now || this.yt) return; if (!YT) return this.problem('Could not reach YouTube',false,true); this.yt = new YT.Player('tabslot', { width: 640, height: 360, videoId: this.now.id, host: 'https://www.youtube-nocookie.com', playerVars: { autoplay: 1, playsinline: 1, rel: 0, start: Math.floor(this.now.from || 0), origin: location.origin }, events: { onReady: (e) => { if(e.target!==this.yt)return;clearTimeout(this.timer);this.up = true; if (!this.now) return; e.target.setVolume(this.film.vol); if (e.target.getVideoData?.().video_id !== this.now.id) e.target.loadVideoById(this.now.id); e.target.playVideo(); }, onStateChange: (e) => { if (!this.now||e.target!==this.yt) return; if(e.data===-1)return; clearTimeout(this.timer); if(e.data===3)this.timer=setTimeout(()=>this.problem('Buffering timed out',false,true),15000); if (e.data === 1) { if(e.target.getVideoData?.()?.video_id===this.now.id)this.availability(this.now.id,0); this.tap=false;$('#tabretry').hidden=$('#tabother').hidden=true;this.label(); const q = this.yt.getVideoData?.(); if (q?.title && q.video_id === this.now.id && !this.now.title) { Object.assign(this.now, { title: q.title, by: q.author || '' }); this.seen({ id: q.video_id, title: q.title, by: q.author || '', len: Math.round(this.yt.getDuration() || 0), live: !!q.isLive }); this.label(); } } if (e.data === 0 && this.tall) { this.yt.seekTo(0); this.yt.playVideo(); } }, onAutoplayBlocked:e=>{if(e.target===this.yt)this.problem('Autoplay paused',true)},onError:e=>{
+      if(e.target!==this.yt||!this.now)return;
+      const active=e.target.getVideoData?.()?.video_id;
+      if(active&&active!==this.now.id)return;
+      this.availability(this.now.id,e.data);
+      if(this.blocked(this.now.id))this.end();
       const why={2:'Invalid video link',100:'Video private or removed',101:'Creator disabled embedding',150:'Creator disabled embedding',153:'Site verification failed'};
       this.problem(why[e.data]||'Player unavailable',false,!why[e.data]);
     } } }); }).catch(()=>{if(this.turn===t)this.problem('Player unavailable',false,true)});
   }
-  skip(n) { const l = this.row || [], i = l.findIndex((q) => q.id === this.now?.id); if (l.length < 2 || i < 0) return; if (n > 0 && this.up) this.bad = this.bad || 0; this.watch(l[(i + n + l.length) % l.length], l, this.tall); }
+  skip(n) { const l = (this.row||[]).filter(v=>v.id===this.now?.id||!this.blocked(v.id)), i = l.findIndex((q) => q.id === this.now?.id); if (l.length < 2 || i < 0) return; if (n > 0 && this.up) this.bad = this.bad || 0; this.watch(l[(i + n + l.length) % l.length], l, this.tall); }
   label(text) { const v = this.now, l = this.row || [], on = v && this.saved.some((q) => q.id === v.id); $('#tabtitle').textContent = text || v?.title || 'Loading...'; $('#tabprev').hidden = $('#tabnext').hidden = l.length < 2; $('#tabstar').textContent = on ? '\u2605 Saved' : '\u2606 Save'; $('#tabsee').hidden = !okChan(v?.ch); $('#tabsee').textContent = 'Channel: ' + (v?.by || ''); $('#tabcast').hidden = !(this.film.boss(this.x) && this.film.g.screen); }
   end() { clearTimeout(this.timer);try { this.yt?.destroy(); } catch {} this.yt = null; this.up = false; if (this.file) { this.file.pause(); this.file.removeAttribute('src'); this.file.load(); this.file = null; } $('#tabplay').textContent = ''; }
   stop() { if (!this.now) return; this.now = null; this.bad = 0; this.end(); $('#tabview').hidden = true; $('#tablet').classList.remove('playing'); if (this.open) this.draw(); }
@@ -97,7 +128,7 @@ export class Tablet {
   more() { const g = this.got.get(this.key()); if (!this.chan || !g?.next || g.wait) return; g.wait = true; this.ask(this.key(), { k: 'channel', c: this.chan.id, pt: g.next }); this.draw(); }
   ask(k, m) { const n = ++this.n; this.film.say(this.x, { a: 'find', ...m, n }); (this.asks ||= new Map()).set(n, k); setTimeout(() => { if (!this.asks.delete(n)) return; const g = this.got.get(k); if (g?.list) g.wait = false; else this.got.set(k, { err: 'down', at: 0 }); this.draw(); }, 12000); }
   key() { return this.chan ? 'channel|' + this.chan.id : this.tab + '|' + this.q.toLowerCase(); }
-  list() { const l=this.sourceList();return this.exclude&&this.tab==='videos'&&!this.chan?l.filter(v=>v.id!==this.exclude):l; }
+  list() { return this.sourceList().filter(v=>!this.blocked(v.id)&&!(this.tab==='videos'&&!this.chan&&v.id===this.exclude)); }
   sourceList() { if (this.chan) { const l = this.got.get(this.key())?.list || [], k = this.chan.kind; return l.filter((v) => k === 'live' ? v.live : k === 'shorts' ? !v.live && v.len <= 180 : k === 'videos' ? !v.live && v.len > 180 : true); } return this.tab === 'library' ? [...library.map((v) => ({ id: v.id, title: v.title, by: 'PFP Labs library' })), ...this.recent.filter((v) => imported(v.id)).map((v) => ({ ...v, by: 'Imported, kept for a day' }))] : this.tab === 'recent' ? this.recent : this.tab === 'saved' ? this.saved : this.got.get(this.key())?.list || []; }
   load() { const k = this.key(), own = !this.chan && OWN.includes(this.tab), g = this.got.get(k); if (!own && (!g || g.err || performance.now() - g.at > 9e5)) { this.got.set(k, { busy: true, at: performance.now() }); this.ask(k, this.chan ? { k: 'channel', c: this.chan.id } : { k: this.tab, q: this.q }); } this.draw(); }
   found(m) {
@@ -108,7 +139,8 @@ export class Tablet {
   }
   draw() {
     if (this.now) return; const where = $('#tabwhere'), can = this.film.boss(this.x) && this.film.g.screen; where.hidden = !can; where.textContent = this.own ? 'Plays on: my tablet' : 'Plays on: big screen';
-    for (const b of document.querySelectorAll('#tabtabs [data-tab]')) b.setAttribute('aria-pressed', String(!this.chan && b.dataset.tab === this.tab)); const grid = $('#tabgrid'), note = $('#tabnote'), list = this.list(), g = this.got.get(this.key()), ch = this.chan, own = !ch && OWN.includes(this.tab); grid.classList.toggle('tall', ch ? ch.kind === 'shorts' : this.tab === 'shorts'); $('#tabchan').hidden = !ch; $('#chanmore').hidden = !(ch && g?.next); $('#chanmore').textContent = g?.wait ? 'Loading...' : 'Show older videos'; if (ch) { const p = g?.page, pic = $('#chanpic'); $('#channame').textContent = p?.name || ch.name || 'Channel'; $('#chaninfo').textContent = p ? [p.subs ? short(p.subs) + ' subscribers' : '', p.count ? short(p.count) + ' videos' : ''].filter(Boolean).join(' - ') : ''; pic.hidden = !p?.pic; if (p?.pic && pic.src !== p.pic) pic.src = p.pic; for (const b of document.querySelectorAll('#chankinds [data-kind]')) b.setAttribute('aria-pressed', String(b.dataset.kind === ch.kind)); } this.clear(); grid.scrollTop = 0; note.textContent = this.msg ? this.msg : ch ? g?.busy ? 'Opening the channel...' : g?.err ? WHY[g.err] || WHY.down : list.length ? '' : ch.kind ? 'None in the newest videos.' + (g?.next ? ' Try older ones.' : '') : 'No videos here.' : this.tab === 'library' ? this.film.importing ? 'Importing your video. It starts by itself when it is ready.' : 'To import your own video, paste its link at the top. It must end in .mp4 or .webm, be 96 MB or less, and come from one of your own sites.' : own ? list.length ? '' : this.tab === 'recent' ? 'Videos you watch in the theater show up here.' : 'Press the star on a video to save it here.' : g?.busy ? 'Looking on YouTube...' : g?.err ? WHY[g.err] || WHY.down : list.length ? '' : 'Nothing found. Try other words.'; note.hidden = !note.textContent;
+    for (const b of document.querySelectorAll('#tabtabs [data-tab]')) b.setAttribute('aria-pressed', String(!this.chan && b.dataset.tab === this.tab)); const grid = $('#tabgrid'), note = $('#tabnote'), list = this.list(), g = this.got.get(this.key()), ch = this.chan, own = !ch && OWN.includes(this.tab); grid.classList.toggle('tall', ch ? ch.kind === 'shorts' : this.tab === 'shorts'); $('#tabchan').hidden = !ch; $('#chanmore').hidden = !(ch && g?.next); $('#chanmore').textContent = g?.wait ? 'Loading...' : 'Show older videos'; if (ch) { const p = g?.page, pic = $('#chanpic'); $('#channame').textContent = p?.name || ch.name || 'Channel'; $('#chaninfo').textContent = p ? [p.subs ? short(p.subs) + ' subscribers' : '', p.count ? short(p.count) + ' videos' : ''].filter(Boolean).join(' - ') : ''; pic.hidden = !p?.pic; if (p?.pic && pic.src !== p.pic) pic.src = p.pic; for (const b of document.querySelectorAll('#chankinds [data-kind]')) b.setAttribute('aria-pressed', String(b.dataset.kind === ch.kind)); } this.clear(); grid.scrollTop = 0; note.textContent = this.msg ? this.msg : ch ? g?.busy ? 'Opening the channel...' : g?.err ? WHY[g.err] || WHY.down : list.length ? '' : ch.kind ? 'None in the newest videos.' + (g?.next ? ' Try older ones.' : '') : 'No videos here.' : this.tab === 'library' ? this.film.importing ? 'Importing your video. It starts by itself when it is ready.' : 'To import your own video, paste its link at the top. It must end in .mp4 or .webm, be 96 MB or less, and come from one of your own sites.' : own ? list.length ? '' : this.tab === 'recent' ? 'Videos you watch in the theater show up here.' : 'Press the star on a video to save it here.' : g?.busy ? 'Looking on YouTube...' : g?.err ? WHY[g.err] || WHY.down : list.length ? '' : 'Nothing found. Try other words.'; if(!list.length&&this.sourceList().some(v=>this.blocked(v.id)))note.textContent='Unavailable videos are hidden on this device for 24 hours.';
+    note.hidden = !note.textContent;
     const saved = new Set(this.saved.map((v) => v.id)); for (const v of list) { const c = document.createElement('div'); c.className = 'tape'; c.dataset.id = v.id; const b = document.createElement('button'); b.className = 'pick'; b.setAttribute('aria-label', 'Play ' + v.title); const file = hosted(v.id)?.file, i = document.createElement(file ? 'video' : 'img'); if (file&&this.film.saver) { i.preload='none';i.setAttribute('aria-label',v.title);i.style.background='#19382b'; } else if (file) { i.muted = true; i.preload = 'metadata'; i.playsInline = true; i.tabIndex = -1; i.src = file + '#t=2'; } else { i.src = `https://i.ytimg.com/vi/${v.id}/${this.film.saver?'default':'mqdefault'}.jpg`; i.alt = ''; i.loading = 'lazy'; i.referrerPolicy = 'no-referrer'; } const l = document.createElement('span'); l.className = v.live ? 'len live' : 'len'; l.textContent = v.live ? 'LIVE' : v.len ? time(v.len) : ''; l.hidden = !l.textContent; const t = document.createElement('b'); t.textContent = v.title || v.id; const d = document.createElement('small'); d.textContent = [okChan(v.ch) ? '' : v.by, v.live && v.now ? short(v.now) + ' watching' : v.views ? short(v.views) + ' views' : ''].filter(Boolean).join(' - '); b.append(i, l, t, d); const s = document.createElement('button'); s.className = 'star'; const on = saved.has(v.id); s.textContent = on ? '\u2605' : '\u2606'; s.setAttribute('aria-pressed', String(on)); s.setAttribute('aria-label', (on ? 'Remove ' : 'Save ') + v.title); c.append(b); if (okChan(v.ch) && !ch) { const h = document.createElement('button'); h.className = 'chan'; h.textContent = v.by || 'Channel'; h.setAttribute('aria-label', 'Open channel ' + (v.by || '')); c.append(h); } if (!imported(v.id)) c.append(s); grid.append(c); }
   }
   prop() {
