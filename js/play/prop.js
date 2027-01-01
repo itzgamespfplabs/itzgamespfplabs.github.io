@@ -27,9 +27,13 @@ export class Disguise {
       if (s.y > 2.6 && baseWide < 2.2 && baseWide < s.y * .6) for (let pass = 0; pass < 3; pass++) for (let m = 0; m < this.list.length; m++) for (const o of this.link(m)?.all.values() || []) {
         if (set.includes(o) || count + o.faces.length > 24000) continue; o.box.getCenter(t); o.box.getSize(z); if (Math.hypot(t.x - c.x, t.z - c.z) > 3.4 || Math.max(z.x, z.z) > 6.5 || o.box.min.y < q.box.min.y + s.y * .15) continue; e.copy(o.box).expandByScalar(.12); if (set.some((w) => w.box.intersectsBox(e))) { set.push(o); count += o.faces.length; }
       }
-      const parts = set.map((o) => this.cut(o)); for (const p of parts) { p.geo.translate(-c.x, -q.box.min.y - Math.min(.06, s.y * .05), -c.z); p.geo.computeBoundingSphere(); } out = { parts, size: s, home: new V(c.x, q.box.min.y + Math.min(.06, s.y * .05), c.z) };
+      const parts = set.map((o) => this.cut(o)); for (const p of parts) { p.geo.translate(-c.x, -q.box.min.y - Math.min(.06, s.y * .05), -c.z); p.geo.computeBoundingSphere(); } out = { set, parts, size: s, home: new V(c.x, q.box.min.y + Math.min(.06, s.y * .05), c.z) };
     }
     this.made.set(key, out); return out;
+  }
+  hide(q) { const g = this.list[q.i].geometry; if (!g.index) g.setIndex(Array.from({ length: g.attributes.position.count }, (_, k) => k)); const a = g.index.array, old = []; for (const f of q.faces) for (let k = 0; k < 3; k++) { old.push(a[f * 3 + k]); a[f * 3 + k] = a[q.faces[0] * 3]; } for (let k = 0; k < 3; k++) a[q.faces[0] * 3 + k] = old[0]; g.index.needsUpdate = true; return () => { q.faces.forEach((f, n) => { for (let k = 0; k < 3; k++) a[f * 3 + k] = old[n * 3 + k]; }); g.index.needsUpdate = true; }; }
+  loot() {
+    const out = [], used = new Set(); for (let i = 0; i < this.list.length; i++) for (const q of this.link(i)?.all.values() || []) { const s = q.box.getSize(new V()), wide = Math.max(s.x, s.z), c = q.box.getCenter(new V()), low = q.box.min.y - ground(c.x, c.z); if (used.has(q) || s.length() < .7 || s.length() > 26 || wide > 13 || q.faces.length > 7000 || s.y < .05 || low < .6 && s.y < wide * .16) continue; let set = [q]; if (s.y > 2.6) { const p = this.piece([i, q.faces[0]]); if (p?.set) set = p.set; } if (set.some((o) => used.has(o))) continue; set.forEach((o) => used.add(o)); out.push({ set, c, size: s.length() }); } return out;
   }
   aim(cam, far, from = null) {
     ray.setFromCamera({ x: 0, y: 0 }, cam); ray.far = far + 9; const hit = ray.intersectObjects(this.list, false).find((h) => !from || h.point.distanceTo(from) < far); if (!hit) return null;

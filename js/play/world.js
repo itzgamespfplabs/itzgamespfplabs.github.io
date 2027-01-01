@@ -107,7 +107,12 @@ export function install(data,triangles){
 }
 export const tallest=()=>{let y=0;const wood=cols.filter(c=>c.kind==='trunk'||c.kind==='branch');for(const c of wood.length?wood:cols)y=Math.max(y,c.t==='c'?Math.max(c.a[1],c.b[1])+c.r:c.t==='tri'?c.y1:c.c[1]+c.h[1]);return Math.min(y,TOP)};
 const NONE = [];
+export const movers=[];
 export function around(x,z,y){
+  const list=still(x,z,y);if(!movers.length)return list;
+  const near=movers.filter(c=>Math.hypot(c.c[0]-x,c.c[2]-z)<6);return near.length?list.concat(near):list;
+}
+function still(x,z,y){
   const cell=key(x,z),all=grid.get(cell)||NONE;
   if(all.length<480||y===undefined)return all;
   const level=Math.floor(y/2),k=cell*128+level;
@@ -170,6 +175,7 @@ export function summit(x,y,z){
   return top-ground(cx,cz)>2.5?{x:cx,y:topAt(cx,cz,top+.05,.6),z:cz,r:far}:null;
 }
 export function palmHeight(x,z,expected){
+  if(away||movers.length){const y=topAt(x,z,expected+.34,.72);if(Number.isFinite(y))return y}
   if(!map){const g=ground(x,z);return Math.abs(g-expected)<.6?g:expected}
   let best=.31,height=expected;
   for(const c of around(x,z,expected)){
