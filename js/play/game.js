@@ -199,22 +199,22 @@ function royal(){
   const s=new THREE.Sprite(mat);s.scale.set(c.width/256*.44,.44,1);s.onBeforeRender=()=>{hue.value=calm.matches?0:performance.now()/4200%2};return s;
 }
 let lavaStop=0,myTag,flood=null,zero=false,wings=false,iced=false,cine=null,lava=null;
-let aimT=0,hammerT=0,ammo={mag:12,spare:36,end:0},hearts=3,downAt=0,firing=false,pewT=0,show=null,event=null,beast=null,shoveT=0,grav=1,props=null,jets=null,swingT=0,pingT=0,party=null,disco=false,slow=0,calmK=1,spotOn=0,hideAt=0,dressT=0;const benched=()=>['lava','bomb','hide','prop','horror'].includes(mode),sneaky=()=>mode==='hide'||mode==='prop'||mode==='horror',lavaNow=()=>slowed(link.now(),slow);
+let sight=false,scope=0,aimT=0,hammerT=0,ammo={mag:12,spare:36,end:0},hearts=3,downAt=0,firing=false,pewT=0,show=null,event=null,beast=null,shoveT=0,grav=1,props=null,jets=null,swingT=0,pingT=0,party=null,disco=false,slow=0,calmK=1,spotOn=0,hideAt=0,dressT=0;const benched=()=>['lava','bomb','hide','prop','horror'].includes(mode),sneaky=()=>mode==='hide'||mode==='prop'||mode==='horror',lavaNow=()=>slowed(link.now(),slow);
 const ghost=()=>(benched()||mode==='event')&&!!people.get(mine)?.out;
 let watch=0,watchFrom=0;
 const alive=()=>[...people.values()].filter(o=>o.id!==mine&&!o.out&&o.s).sort((a,b)=>a.id-b.id);
 function nextWatch(d=1){const l=alive();if(!l.length){watch=0;return}const i=l.findIndex(o=>o.id===watch);watch=l[i<0?(d>0?0:l.length-1):(i+d+l.length)%l.length].id}
 function watched(now){if(!ghost()){if(watchFrom){watchFrom=watch=0;if(body){body.soar=wings;body.put(spawn(mine-1));aim.set(body.p.x,body.p.y+.56,body.p.z)}}return null}if(!watchFrom)watchFrom=now+1700;if(now<watchFrom)return null;const o=people.get(watch);if(!o||o.out||!o.s)nextWatch();return people.get(watch)||null}
-function setEvent(e){event=e;ammo={mag:12,spare:36,end:0};hearts=3;downAt=0;show??=new Show(scene,calm,[...mapParts,...(signParts||[])]);if(e){show.begin(e);warm(...show.needs)}else show.end();drawBoss()}
+function setEvent(e){event=e;ammo={mag:12,spare:36,end:0};hearts=3;downAt=0;show??=new Show(scene,calm,[...mapParts,...(signParts||[])]);if(e){show.begin(e);warm(...show.needs)}else{show.end();$('#deep').hidden=$('#flash').hidden=true;sight=false}drawBoss()}
 const showWorld={move:()=>body&&!iced&&!typing&&!bossOpen&&$('#pause').hidden?input():{x:0,z:0,jump:false},drown:()=>link?.send({t:'drown'}),deep:k=>hidden($('#deep'),!k),play:(id,l,at)=>sample(id,l,at||null),loop:(id,l)=>loop(id,l>.02&&!cine,l),shake:v=>{if(v>0)shake=Math.max(shake,calm.matches?v*.3:v)},white:k=>{const f=$('#flash');if(k>0)f.style.opacity=k;hidden(f,!(k>0))},say:t=>banner(t,'win'),count:(t,n)=>{if(state!=='play')return;banner(`${t} in ${n}`,'hot');sample('bombTick',.8)},spawn:()=>spawn(mine-1),recenter:()=>{aim.set(body.p.x,body.p.y+.56,body.p.z);sendT=0},
   hurt(v){if(!body||performance.now()<downAt||show?.raidDone||iced)return;link.send({t:'ow'});shake=Math.max(shake,.8);body.v.x+=v.x*.35;body.v.z+=v.z*.35;body.v.y=Math.max(body.v.y,1.6);sample('tagged',.5)},
   shove(v,why){const t=performance.now();if(!body||t<shoveT||iced||cine||ghost())return;shoveT=t+1100;const ev=body.ev;body.put(body.p);body.ev=ev;[body.v.x,body.v.y,body.v.z]=v;body.mode='air';body.fire(EV.pad);shake=Math.max(shake,1);fov+=8;if(why)note(why)}};
 function fire(){
   const now=performance.now();if(!show?.armed||!body||now<pewT||now<downAt||iced||cine||!$('#pause').hidden||bossOpen||typing||ammo.end>now)return false;if(ammo.mag<=0){pewT=now+450;firing=false;sample('dry',.6);if(!ammo.spare)note('No shots left! A few more in a moment');else link.send({t:'reload'});return false}pewT=now+230;ammo.mag--;
-  const from=new THREE.Vector3(body.p.x,body.p.y+.3,body.p.z),q=show.target(cam,from),d=q?q.g.position.clone().add(new THREE.Vector3(0,q.big?.5:.15,0)).sub(from).normalize():cam.getWorldDirection(new THREE.Vector3());let i=0;if(q)for(const [k,a] of show.army)if(a===q)i=k;
+  const from=new THREE.Vector3(body.p.x,body.p.y+.3,body.p.z),q=show.target(cam,from,sight),d=q?q.g.position.clone().add(new THREE.Vector3(0,q.big?.5:.15,0)).sub(from).normalize():cam.getWorldDirection(new THREE.Vector3());let i=0;if(q)for(const [k,a] of show.army)if(a===q)i=k;
   link.send({t:'pew',yaw:Math.atan2(d.x,d.z),pitch:-Math.asin(d.y),i});return true;
 }
-addEventListener('pointerup',()=>{firing=false});addEventListener('blur',()=>{firing=false});$('#reload').onclick=e=>{e.target.blur();link?.send({t:'reload'})};$('#pew').onpointerdown=e=>{e.preventDefault();e.stopPropagation();firing=true};
+canvas.addEventListener('mousedown',e=>{if(!show?.armed||document.pointerLockElement!==canvas)return;if(e.button===0)firing=true;if(e.button===2){e.preventDefault();sight=true}});addEventListener('mouseup',e=>{if(e.button===0)firing=false;if(e.button===2)sight=false});canvas.addEventListener('contextmenu',e=>e.preventDefault());addEventListener('pointerup',e=>{if(e.pointerType!=='mouse')firing=false});addEventListener('blur',()=>{firing=sight=false});$('#sight').onclick=e=>{sight=!sight;e.target.setAttribute('aria-pressed',String(sight));e.target.blur()};$('#reload').onclick=e=>{e.target.blur();link?.send({t:'reload'})};$('#pew').onpointerdown=e=>{e.preventDefault();e.stopPropagation();firing=true};
 function act2(){
   const self=people.get(mine),now=performance.now();if(mode!=='prop'||phase!=='play'||!self||self.out||!body||!props||now<swingT)return;
   const from=new THREE.Vector3(body.p.x,body.p.y+.3,body.p.z);
@@ -265,7 +265,7 @@ function eventGoal(){
   if(!event||!link)return '';const s=(link.now()-event.at)/1000;if(s<0)return 'Get ready…';
   if(event.kind==='boss')return beast?.hp>0?'Hit it with snowballs! (B)':'You beat the banana boss!';
   if(event.kind==='tornado'){const self=people.get(mine),left=[...people.values()].filter(o=>!o.out).length;return self?.out?`${left} still alive`:s<82?`Do not get sucked in! ${Math.ceil(82-s)}`:'The tornado is gone!'}
-  if(event.kind==='tsunami'){const self=people.get(mine),left=[...people.values()].filter(o=>!o.out).length;return self?.out?`${left} still alive`:s<4?'Huge wave coming! Climb high or find a raft!':s<84?`Wave ${1+Math.min(3,Math.floor((s+2)/19))} of 4. Stay out of the water!`:'The water is going down!'}
+  if(event.kind==='tsunami'){const self=people.get(mine),left=[...people.values()].filter(o=>!o.out).length;return self?.out?`${left} still alive`:s<4?'Huge wave coming! Climb high or find a raft!':s<101?`Wave ${1+Math.min(5,Math.floor((s+1)/16))} of 6. Stay out of the water!`:'The water is going down!'}
   if(s<8)return 'They are taking you up!';const end=(event.back||98000)/1000;if(s>=end)return 'Back home!';if(show?.raidDone)return `Going home in ${Math.ceil(end-s)}`;
   return people.get(mine)?.out?`You are back next wave. ${show?.raid?.left||0} aliens left`:show?.raid?.left?`${show.raid.left} ${show.raid.left===1?'alien':'aliens'} left. Hearts: ${hearts}`:'Aliens are coming! Click to shoot';
 }
@@ -669,8 +669,8 @@ function lockMouse(){
   if(touchy||state!=='play'||document.pointerLockElement===canvas)return;
   try{canvas.requestPointerLock?.()?.catch?.(()=>{})}catch{}
 }
-const turn = (dx, dy, k) => { k*=prefs.sensitivity/100;if(prefs.invertY==='on')dy=-dy;yaw -= dx * k; pitch = Math.max(-1.15, Math.min(1.25, pitch + dy * k)); };
-let drag = null; canvas.addEventListener('pointerdown', (e) => { wake(); if (state !== 'play') return; if(mode==='prop'&&!wheel.open&&document.pointerLockElement===canvas&&e.button===0)act2();if(show?.armed&&document.pointerLockElement===canvas&&e.button===0)firing=true; if(wheel.open&&(document.pointerLockElement||e.pointerType!=='mouse')){perform(wheel.at);return} if (e.pointerType === 'mouse') lockMouse(); if (!drag) { drag = { id: e.pointerId, x: e.clientX, y: e.clientY }; try{canvas.setPointerCapture(e.pointerId)}catch{} } });
+const turn = (dx, dy, k) => { k*=prefs.sensitivity/100*(1-.5*scope);if(prefs.invertY==='on')dy=-dy;yaw -= dx * k; pitch = Math.max(-1.15, Math.min(1.25, pitch + dy * k)); };
+let drag = null; canvas.addEventListener('pointerdown', (e) => { wake(); if (state !== 'play') return; if(mode==='prop'&&!wheel.open&&document.pointerLockElement===canvas&&e.button===0)act2(); if(wheel.open&&(document.pointerLockElement||e.pointerType!=='mouse')){perform(wheel.at);return} if (e.pointerType === 'mouse') lockMouse(); if (!drag) { drag = { id: e.pointerId, x: e.clientX, y: e.clientY }; try{canvas.setPointerCapture(e.pointerId)}catch{} } });
 canvas.addEventListener('pointermove', (e) => { if (state !== 'play') return; if (document.pointerLockElement) return; if (drag?.id === e.pointerId) { turn(e.clientX - drag.x, e.clientY - drag.y, 0.006); drag.x = e.clientX; drag.y = e.clientY; } });
 for (const k of ['pointerup', 'pointercancel']) canvas.addEventListener(k, (e) => { if (drag?.id === e.pointerId) drag = null; });
 canvas.addEventListener('wheel', (e) => { if (state === 'play') view = Math.max(2.6, Math.min(8, view + e.deltaY * 0.004)); }, { passive: true });
@@ -880,7 +880,7 @@ function frame(now) {
   const first=state==='play'&&body&&me.view==='eyes'&&!body.emote&&!((people.get(mine)?.size||1)>3)&&!watchFrom&&!props?.has(mine);
   eyes=state==='play'&&body?Math.max(0,Math.min(1,eyes+(first?dt:-dt)*7)):0;
   model.headless=eyes>.6;
-  const own=people.get(mine);if(own?.crown)own.crown.visible=eyes<.05;
+  const own=people.get(mine);if(own?.crown)own.crown.visible=eyes<.05&&scope<.25;
   for(const o of people.values()){const k=o.size||1,r=o.bandit.root;o.grow=(o.grow||1)+(k-(o.grow||1))*dampK(8,dt);r.scale.setScalar(Math.abs(o.grow-1)<.004?1:o.grow)}
   const crowd=[...people.values()].map(o=>{o.bandit.num=o.id;return o.bandit});for(const b of crowd)b.seek(state==='play'&&phase==='play'&&!sneaky()?crowd:[]);
   const self1=people.get(mine),serverTime=link?.now()??Date.now(),fuseLeft=tickBomb(now),bombOn=mode==='bomb'&&phase==='play'&&!!link;
@@ -921,7 +921,7 @@ function frame(now) {
     rideCamera+=(lift-rideCamera)*dampK(lift>rideCamera?15:5,dt);
     const follow=rideCamera*rideCamera*(3-2*rideCamera);
     const cameraPitch=pitch+Math.max(0,.91-pitch)*follow;
-    const cp = Math.cos(cameraPitch), dx = Math.sin(yaw) * cp*front, dy = Math.sin(cameraPitch), dz = Math.cos(yaw) * cp*front, big=Math.max(1,people.get(mine)?.grow||1),r = big>2.5?view*far*(1+(big-1)*.4):reach(aim.x, aim.y, aim.z, dx, dy, dz, view*far*(1-.36*follow)); dist += (r - dist) * dampK(r < dist ? 24 : 5, dt); shake = Math.max(0, shake - dt * 2.4); const q = prefs.shakeFx==='on'?shake*shake*.16:0;
+    const cp = Math.cos(cameraPitch), dx = Math.sin(yaw) * cp*front, dy = Math.sin(cameraPitch), dz = Math.cos(yaw) * cp*front, big=Math.max(1,people.get(mine)?.grow||1),r = big>2.5?view*far*(1+(big-1)*.4):reach(aim.x, aim.y, aim.z, dx, dy, dz, view*far*(1-.36*follow)*(1-.5*scope)); dist += (r - dist) * dampK(r < dist ? 24 : 5, dt); shake = Math.max(0, shake - dt * 2.4); const q = prefs.shakeFx==='on'?shake*shake*.16:0;
     cam.position.set(aim.x + dx * dist + (Math.random() - 0.5) * q, Math.max(ground(aim.x + dx * dist, aim.z + dz * dist) + 0.2, aim.y + dy * dist) + (Math.random() - 0.5) * q, aim.z + dz * dist); cam.lookAt(aim.x, aim.y, aim.z);
     if(eyes>0){
       const e=eyes*eyes*(3-2*eyes),fx=-Math.sin(yaw),fz=-Math.cos(yaw);
@@ -938,7 +938,8 @@ function frame(now) {
     const targetRush=Math.max(fast,chute);
     rush+=(targetRush-rush)*dampK(targetRush>rush?7:3.5,dt);
     const want=+prefs.baseFov+(prefs.boostFov==='on'?Math.min(4,pace*.8)+(calm.matches?4:20)*rush+(calm.matches?0:3)*chute:0);
-    fov+=(want-fov)*dampK(8,dt);
+    scope+=((sight&&show?.armed&&!ghost()?1:0)-scope)*dampK(13,dt);if(scope<.002)scope=0;$('#dot').classList.toggle('scoped',scope>.5);
+    fov+=(want*(1-.42*scope)-fov)*dampK(8+8*scope,dt);if(scope&&eyes<.5){const k=scope*.5;cam.updateMatrix();const m=cam.matrix.elements;cam.position.x+=m[0]*k;cam.position.y+=m[1]*k+.1*scope;cam.position.z+=m[2]*k}
     wind(dt,pace);
   } else { const a = 0.35 + Math.sin(tt * 0.25) * 0.25, w = innerWidth > 860; model.root.visible = true; const side = 0; cam.position.set(stand.x + Math.sin(a) * 2.28, idle.p.y + 0.55, stand.z + Math.cos(a) * 2.28); aim.set(stand.x + Math.cos(a) * -side, idle.p.y + 0.24, stand.z - Math.sin(a) * -side); cam.lookAt(aim); rush=rideCamera=0;streaks.visible=false; fov += (52 - fov) * dampK(5, dt); idle.yaw = a; }
   if (Math.abs(cam.fov - fov) > 0.02) { cam.fov = fov; cam.updateProjectionMatrix(); }
@@ -962,7 +963,7 @@ function frame(now) {
     marker.position.set(at.x,at.y+.03,at.z);marker.quaternion.copy(cam.quaternion);
     marker.scale.setScalar(Math.max(.2,cam.position.distanceTo(marker.position)*.034)*(1+.1*Math.sin(tt*7)));
   }
-  const reticle=$('#snowAim');if(show?.armed&&now>aimT){aimT=now+90;const q=body&&show.target(cam,new THREE.Vector3(body.p.x,body.p.y+.3,body.p.z));$('#dot').dataset.tone=q?'no':''}
+  const reticle=$('#snowAim');if(show?.armed&&now>aimT){aimT=now+90;const q=body&&show.target(cam,new THREE.Vector3(body.p.x,body.p.y+.3,body.p.z),sight);$('#dot').dataset.tone=q?'no':''}
   hidden(reticle,!body||model.snow?.action!=='pick'||!$('#pause').hidden);
   if(!reticle.hidden)reticle.classList.toggle('target',!!aimSnow(cam,people,mine).target);
   if(body)listen(cam,seeing?.s?.p||body.p);
@@ -986,7 +987,7 @@ function frame(now) {
   tools.boxes(people,state==='play'&&prefs.hitboxes==='on'&&!sneaky());
   world.tick(tt, s.p, serverTime,localTime.value==="room"?skyMode:localTime.value);party.tint();
   show??=new Show(scene,calm,[...mapParts,...(signParts||[])]);if(state==='play'){show.state(beast);show.update(dt*calmK,showCtx())}else if(event)setEvent(null);show.light(dt,cam,seeing?.s?.p?cam.position:body?new THREE.Vector3(body.p.x,body.p.y+.35,body.p.z):cam.position);
-  {const g=zero?.1:show.moon?.17:1;if(g!==grav){grav=g;gravity(g)}const gale=event?.kind==='tornado',sea=(event?.kind==='tsunami'&&show.breath<6.9||gale&&show.breath<4.99)&&show.breath!=null&&!ghost()&&state==='play',raid=show.armed&&show.raid.list.length?show.raid:null,on=event?.kind==='boss'&&beast&&state==='play'&&link.now()>event.at,b=$('#bossbar');hidden(b,!on&&!raid&&!sea);if(on||raid||sea){const t=sea?gale?'You got sucked in!':'Get out of the water!':raid?`Wave ${raid.wave} of ${raid.of}`:'Banana boss';if(b.firstChild.textContent!==t)b.firstChild.textContent=t;b.style.setProperty('--hp',sea?Math.max(0,show.breath/(gale?5:7)):raid?raid.hp/Math.max(1,raid.total):Math.max(0,beast.hp/beast.max))}hidden($('#pew'),!show.armed);hidden($('#reload'),!show.armed);{const a=$('#ammo'),busy=ammo.end>now;hidden(a,!show.armed);if(show.armed){const t=busy?'Reloading':String(ammo.mag),u=busy?'':' / '+ammo.spare;if(a.children[0].textContent!==t)a.children[0].textContent=t;if(a.children[1].textContent!==u)a.children[1].textContent=u;a.classList.toggle('low',!busy&&ammo.mag<=3);a.style.setProperty('--load',busy?1-(ammo.end-now)/1500:ammo.mag/12)}}if(firing)fire()}lava.tint(level!==null?cam.position.y-level:99);
+  {const g=zero?.1:show.moon?.17:1;if(g!==grav){grav=g;gravity(g)}const gale=event?.kind==='tornado',sea=(event?.kind==='tsunami'&&show.breath<5.4||gale&&show.breath<4.99)&&show.breath!=null&&!ghost()&&state==='play',raid=show.armed&&show.raid.list.length?show.raid:null,on=event?.kind==='boss'&&beast&&state==='play'&&link.now()>event.at,b=$('#bossbar');hidden(b,!on&&!raid&&!sea);if(on||raid||sea){const t=sea?gale?'You got sucked in!':'Get out of the water!':raid?`Wave ${raid.wave} of ${raid.of}`:'Banana boss';if(b.firstChild.textContent!==t)b.firstChild.textContent=t;b.style.setProperty('--hp',sea?Math.max(0,show.breath/(gale?5:5.5)):raid?raid.hp/Math.max(1,raid.total):Math.max(0,beast.hp/beast.max))}hidden($('#pew'),!show.armed);hidden($('#reload'),!show.armed);hidden($('#sight'),!show.armed);if(!show.armed)sight=false;{const a=$('#ammo'),busy=ammo.end>now;hidden(a,!show.armed);if(show.armed){const t=busy?'Reloading':String(ammo.mag),u=busy?'':' / '+ammo.spare;if(a.children[0].textContent!==t)a.children[0].textContent=t;if(a.children[1].textContent!==u)a.children[1].textContent=u;a.classList.toggle('low',!busy&&ammo.mag<=3);a.classList.toggle('busy',busy);a.style.setProperty('--load',busy?1-(ammo.end-now)/1500:ammo.mag/12)}}if(firing)fire()}lava.tint(level!==null?cam.position.y-level:99);
   if(cine){const veil=$('#veil'),hide=[cine.by.id,cine.who.id].map(id=>people.get(id)?.bandit.root).filter(Boolean);for(const r of hide)r.visible=false;const on=cine.update(now,cam,v=>{veil.style.opacity=v});root.classList.toggle('slammed',cine.t>3.08&&cine.t<4.9);if(!on||state!=='play'){cine.end();cine=null;veil.style.opacity=0;delete root.dataset.cine;root.classList.remove('slammed')}}
   const tall=[...people.values()].filter(o=>Math.abs((o.grow||1)-1)>=.004);for(const o of tall)o.bandit.root.position.y+=(o.grow-1)*R;
   if(!cine&&show.camera(dt,cam))model.root.visible=false;

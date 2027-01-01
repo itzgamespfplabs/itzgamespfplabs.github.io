@@ -1,10 +1,10 @@
 import { cleanName, cleanChat, tidy, isBad, isStaff } from './names.js';
 export const MAX = 10, TICK = 80, NEAR = 1.15;
 export const KINDS = ['classic', 'bomb', 'lava', 'hide', 'prop'], LAVA = { wait: 7000, under: 3, speed: .1, more: .0022, touch: .3, over: 7000, gap: 2, hold: 15000, rise: 12, rest: 5 }, SHOW = 7400, ZERO = 45000, SIZES = [.45, 1, 1.9], DISCO = 40000, SLOW = { ms: 10000, rate: .4 }, HIDE = { space: 2.5, count: 20000, time: 150000, over: 8000 }, BOMB = { drop: 2400, most: 30000, step: 2500, least: 15000, stun: 650, safe: 1600, boom: 3600, over: 7500, spare: 8000 };
-export const HORROR = { space: 2.5, count: 12000, time: 100000, over: 8000 }, UFO = { lift: 3000, moon: 8000, back: 113000, lap: 35000, alive: 11, hearts: 3, down: 5000, mag: 12, spare: 36, most: 120, load: 1500, kill: 10, boss: 30, wave: 12, spark: 5000 };
-export const EVENTS = { meteor: { warn: 5000, ms: 40000 }, tornado: { warn: 6000, ms: 86000, full: true }, fireworks: { warn: 4000, ms: 44000 }, tsunami: { warn: 8000, ms: 95000, full: true }, giant: { warn: 2500, ms: 50000 }, ufo: { warn: 5000, ms: 118000, full: true }, horror: { warn: 0, ms: 9e6, full: true }, boss: { warn: 5000, ms: 130000, full: true } };
+export const HORROR = { space: 2.5, count: 12000, time: 100000, over: 8000 }, UFO = { lift: 3000, moon: 8000, back: 134000, lap: 42000, alive: 13, hearts: 3, down: 5000, mag: 12, spare: 36, most: 120, load: 1500, kill: 10, boss: 30, wave: 12, spark: 5000 };
+export const EVENTS = { meteor: { warn: 5000, ms: 40000 }, tornado: { warn: 6000, ms: 86000, full: true }, fireworks: { warn: 4000, ms: 44000 }, tsunami: { warn: 8000, ms: 112000, full: true }, giant: { warn: 2500, ms: 50000 }, ufo: { warn: 5000, ms: 139000, full: true }, horror: { warn: 0, ms: 9e6, full: true }, boss: { warn: 5000, ms: 130000, full: true } };
 export const wavesOf = (n) => n < 4 ? 3 : n < 7 ? 4 : 5;
-export const packOf = (wave, n) => 1 + wave + Math.round(n * (.8 + .4 * wave));
+export const packOf = (wave, n) => 2 + wave + Math.round(n * (.9 + .45 * wave));
 export const huntOf = (mode) => mode === 'horror' ? HORROR : HIDE;
 export const bombs = (left) => left < 2 ? 0 : left < 6 ? 1 : 2;
 export const kindOf = (k) => KINDS.includes(k) ? k : 'classic';
@@ -77,7 +77,7 @@ export class Room {
     const e = Object.hasOwn(EVENTS, String(kind)) ? EVENTS[kind] : null, t = this.now(), me = this.players.get(by); if (!e || !me) return ''; if (kind === 'horror' && this.size < 2) return 'Horror mode needs at least 2 players.';
     if (this.event) this.stop(); this.tided = false; const on = [...this.players.values()].filter((p) => p.s), c = on.length ? [0, 2].map((i) => on.reduce((a, p) => a + p.s[i], 0) / on.length) : [0, 0], far = Math.hypot(...c), k = far > 24 ? 24 / far : 1;
     this.event = { kind, by, at: t + e.warn, end: t + e.warn + e.ms, seed: Math.floor(Math.random() * 1e9), c: c.map((v) => Math.round(v * k * 10) / 10) }; this.boss = this.raid = null; if (kind === 'ufo') { const of = wavesOf(this.size); this.event.back = UFO.moon + of * UFO.lap; this.event.end = this.event.at + this.event.back + 5000; this.raid = { of, queue: [], drip: 0, wave: 0, list: [], n: 0, total: 0, next: this.event.at + UFO.moon + 3500, told: 0 }; for (const p of this.players.values()) { p.hearts = UFO.hearts; p.down = 0; p.mag = UFO.mag; p.spare = UFO.spare; p.loadAt = p.dryAt = 0; } }
-    if (kind === 'tsunami') { const low = on.map((p) => p.s[1]); Object.assign(this.event, { base: Math.round(Math.max(-10, Math.min(20, low.length ? Math.min(...low) : 0)) * 10) / 10, dir: Math.round(Math.random() * 628) / 100, rafts: 6 + Math.ceil(this.size / 2) }); }
+    if (kind === 'tsunami') { const low = on.map((p) => p.s[1]); Object.assign(this.event, { base: Math.round(Math.max(-10, Math.min(20, low.length ? Math.min(...low) : 0)) * 10) / 10, dir: Math.round(Math.random() * 628) / 100, rafts: 5 + Math.ceil(this.size / 2) }); }
     if (kind === 'giant') me.size = 9; if (kind === 'horror') { me.size = 1.5; this.seeker = by; }
     if (kind === 'boss') { const hp = 10 + 14 * this.size; this.boss = { x: this.event.c[0], z: this.event.c[1], yaw: 0, hp, max: hp, act: 'drop', at: this.event.at, next: this.event.at + 5500, tx: 0, tz: 0, dir: 1, balls: [], told: 0 }; }
     this.cast({ t: 'event', ...this.event }); if (e.full) { this.mode = this.modeFor(); this.round(); } else this.roster(); return '';
@@ -91,7 +91,7 @@ export class Room {
     if (!r.list.length && !r.queue.length && t > r.next) {
       if (r.wave >= r.of) { r.done = true; for (const p of this.players.values()) p.wins++; e.back = t - e.at + 6500; e.end = e.at + e.back + 5000; this.cast({ t: 'raidover', won: true }); this.roster(); return; }
       r.wave++; if (r.wave > 1) for (const p of this.players.values()) { if (p.out) { p.out = false; p.hearts = UFO.hearts; p.mag = UFO.mag; this.cast({ t: 'back', id: p.id }); } this.give(p, UFO.wave); } this.roster(); const size = Math.max(1, all.length), last = r.wave === r.of, n = packOf(r.wave, size);
-      for (let i = 0; i < n; i++) { const big = last && !i || size > 5 && r.wave === r.of - 1 && !i; r.queue.push({ big, hp: big ? 8 + 5 * size : 2 + (r.wave > 1) }); }
+      for (let i = 0; i < n; i++) { const big = last && !i || size > 5 && r.wave === r.of - 1 && !i; r.queue.push({ big, hp: big ? 14 + 8 * size : 2 + Math.min(3, r.wave) }); }
       r.total = r.queue.reduce((a, q) => a + q.hp, 0); this.cast({ t: 'wave', n: r.wave, of: r.of, last }); r.told = 0;
     }
     for (const p of this.players.values()) this.arm(p, t);
@@ -99,8 +99,8 @@ export class Room {
     const up = all.filter((p) => !p.out && !p.ice); for (const q of r.list) {
       if (!up.length) break; let p = up[0], best = 1e9; for (const o of up) { const d = Math.hypot(o.s[0] - q.x, o.s[2] - q.z); if (d < best) { best = d; p = o; } }
       if (!q.way || t > q.swap || Math.hypot(q.way[0] - q.x, q.way[1] - q.z) < .6) { const a = Math.atan2(q.x - p.s[0], q.z - p.s[2]) + (Math.random() - .5) * 2, d = q.big ? 9 : 7 + Math.random() * 6; let x = p.s[0] + Math.sin(a) * d, z = p.s[2] + Math.cos(a) * d; const k = Math.min(1, 32 / (Math.hypot(x, z) || 1)); q.way = [x * k, z * k]; q.swap = t + 2600 + Math.random() * 2000; }
-      const x = q.way[0] - q.x, z = q.way[1] - q.z, d = Math.hypot(x, z) || 1, v = (q.big ? .12 : .2) * Math.min(1, d); q.x += x / d * v; q.z += z / d * v; q.yaw = Math.atan2(p.s[0] - q.x, p.s[2] - q.z);
-      if (t > q.next && best < 30) { q.next = t + (q.big ? 1100 : 2400 + Math.random() * 1800); this.cast({ t: 'bolt', i: q.i, at: t, from: [q.x, q.z].map((w) => Math.round(w * 100) / 100), to: p.s.slice(0, 3).map((w) => Math.round(w * 100) / 100), big: q.big }); }
+      const x = q.way[0] - q.x, z = q.way[1] - q.z, d = Math.hypot(x, z) || 1, v = (q.big ? .15 : .21 + .025 * r.wave) * Math.min(1, d); q.x += x / d * v; q.z += z / d * v; q.yaw = Math.atan2(p.s[0] - q.x, p.s[2] - q.z);
+      if (t > q.next && best < 30) { q.shots = (q.shots || 0) + 1; const burst = q.big ? q.shots % 4 : r.wave > 1 ? q.shots % 2 : 0; q.next = t + (burst ? 260 : q.big ? 1300 : Math.max(1100, 2500 - r.wave * 300) + Math.random() * 1300); const lead = Math.min(.9, best / 19) * (.35 + .13 * r.wave), aim = p.s.slice(0, 3).map((w, i) => w + (p.s[3 + i] || 0) * lead * (i === 1 ? .3 : 1)); this.cast({ t: 'bolt', i: q.i, at: t, from: [q.x, q.z].map((w) => Math.round(w * 100) / 100), to: aim.map((w) => Math.round(w * 100) / 100), big: q.big }); }
     }
     if (t - r.told >= 150) { r.told = t; this.cast({ t: 'raid', wave: r.wave, of: r.of, total: r.total, left: r.list.length + r.queue.length, hp: [...r.list, ...r.queue].reduce((a, q) => a + q.hp, 0), list: r.list.map((q) => [q.i, Math.round(q.x * 100) / 100, Math.round(q.z * 100) / 100, Math.round(q.yaw * 100) / 100, q.hp, q.max, q.big ? 1 : 0]) }); }
   }
