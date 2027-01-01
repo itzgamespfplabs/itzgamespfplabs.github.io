@@ -34,6 +34,7 @@
   <h1 id="title">Gorilla Tag PFPs</h1>
   <div class="tools">
     <a class="key small" href="./">Change game</a>
+    <button class="key small duokey" id="duo" aria-pressed="false"><svg viewBox="0 0 20 12" shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" d="M2 1h5v1h1v3h1v2H8v1H7v1h1v3H1V9h1V8H1V7H0V5h1V2h1zM13 1h5v1h1v3h1v2h-1v1h-1v1h1v3h-7V9h1V8h-1V7h-1V5h1V2h1z"/><path fill="#0006" d="M3 4h1v1H3zM5 4h1v1H5zM3 7h3v1H3zM14 4h1v1h-1zM16 4h1v1h-1zM14 7h3v1h-3z"/></svg><span>Duo mode</span></button>
     <button class="key small" id="characters">My characters</button>
     <button class="key small" id="undo" title="Undo (Ctrl+Z)">Undo</button>
     <button class="key small" id="reset">Start over</button>
@@ -62,6 +63,12 @@
     <p class="hint">Drag to turn. Scroll or pinch to zoom. Right-drag or two fingers to slide.</p>
   </section>
   <section class="panel" aria-label="Editor">
+    <div id="duobar" hidden>
+      <button class="who" id="who1" type="button"><canvas width="64" height="64"></canvas><span>Monkey 1</span></button>
+      <button class="who" id="who2" type="button"><canvas width="64" height="64"></canvas><span>Monkey 2</span></button>
+      <button class="key small" id="swapper2" type="button">Swap places</button>
+      <button class="key small" id="mover" type="button" aria-pressed="false">Move tool</button>
+    </div>
     <div class="tabs" role="tablist" id="tabs"></div>
     <div class="body" id="body" role="tabpanel" tabindex="-1"></div>
   </section>
@@ -71,13 +78,25 @@
 <dialog id="library">
   <h2>My characters</h2>
   <form id="newCharacter"><input id="characterName" required maxlength="24" placeholder="Character name" aria-label="Character name"><button class="key go">Save character</button></form>
+  <label class="c whole"><input type="checkbox" id="wholeLook" checked> Also use its pose and background</label>
   <p id="libraryStatus" role="status"></p>
   <div id="characterList"></div>
   <form method="dialog"><button class="key">Done</button></form>
 </dialog>
+<dialog id="asker">
+  <form method="dialog"><h2></h2><p></p><input type="text" maxlength="24" aria-label="Name">
+  <div class="row"><button class="key go" value="ok">OK</button><button class="key" value="" formnovalidate>Cancel</button></div></form>
+</dialog>
+<dialog id="swapper">
+  <h2>Move to another device</h2>
+  <p>Save your favorites, collections and characters as a file. Then open it on the other device.</p>
+  <div class="row"><button class="key go" id="favout" type="button">Save file</button><button class="key" id="favin" type="button">Open file</button><button class="key" id="swapshut" type="button">Close</button></div>
+  <p id="swapmsg" role="status"></p>
+  <input type="file" id="favfile" accept=".json,application/json" hidden>
+</dialog>
 <dialog id="saver">
   <h2>Save picture</h2>
-  <canvas id="shot" width="320" height="320"></canvas>
+  <div id="shots"><canvas id="shot" width="320" height="320"></canvas><canvas id="shot2" width="320" height="320" hidden></canvas></div>
   <div class="row" id="bare"></div>
   <div class="row" id="sizes"></div>
   <div class="row"><button class="key go" id="dl">Download PNG</button><button class="key" id="copy">Copy</button><button class="key" id="shut">Close</button></div>
@@ -86,7 +105,7 @@
 </dialog>
 <dialog id="gifer">
   <h2>Save GIF</h2>
-  <img id="gout" alt="Your finished GIF" hidden>
+  <div id="gouts"><img id="gout" alt="Your finished GIF" hidden><img id="gout2" alt="The matching GIF" hidden></div>
   <progress id="gbar" max="1" value="0" hidden></progress>
   <div class="row" id="gbare"></div>
   <div class="row" id="gsizes"></div>
@@ -121,7 +140,7 @@ const game = document.documentElement.dataset.game;
 const latest = (list) => Promise.race([Promise.allSettled(list.map((f) => fetch(f, { cache: 'no-cache' }).then((r) => r.arrayBuffer()))), new Promise((ok) => setTimeout(ok, 4000))]);
 if (game !== 'home') {
   const dir = game === 'gilla' ? 'gilla-local/' : 'assets/', sheets = ['hat', 'face', 'vr', 'neck', 'body', 'badge', 'back', 'bottom', 'hold', 'poses', 'anims', ...(game === 'gilla' ? ['faces', 'skins'] : ['hands', 'fur'])];
-  await latest(['style.css', ...['app', 'engine', 'poses', 'anims', 'gilla', 'faces', 'makeup', 'shaders', 'gif', 'mark', 'preview'].map((f) => `js/${f}.js`), dir + 'manifest.json', ...sheets.map((f) => `${dir}thumbs/${f}.webp`)]);
+  await latest(['style.css', ...['app', 'engine', 'poses', 'anims', 'gilla', 'faces', 'makeup', 'shaders', 'gif', 'mark', 'preview', 'favs', 'duo', 'together'].map((f) => `js/${f}.js`), dir + 'manifest.json', ...sheets.map((f) => `${dir}thumbs/${f}.webp`)]);
   import('./js/app.js');
 } else {
   const quiet=()=>localStorage.getItem('cc-mute')==='1';

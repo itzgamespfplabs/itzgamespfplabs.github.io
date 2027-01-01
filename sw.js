@@ -5,7 +5,7 @@ const SHELL = [
   'fonts/Minecraft-Regular.otf', 'fonts/BlackOpsOne-Regular.ttf',
   'img/gtag.webp', 'gilla-local/thumbs/card.webp', 'assets/manifest.json', 'gilla-local/manifest.json',
   'lib/three.module.js', 'lib/three.core.js',
-  ...['install', 'app', 'engine', 'poses', 'anims', 'gilla', 'faces', 'makeup', 'shaders', 'gif', 'mark', 'preview'].map((f) => `js/${f}.js`),
+  ...['install', 'app', 'engine', 'poses', 'anims', 'gilla', 'faces', 'makeup', 'shaders', 'gif', 'mark', 'preview', 'favs', 'duo', 'together'].map((f) => `js/${f}.js`),
 ];
 const SKIP = ['maps/', 'play', 'studio.css', 'js/play/', 'audio/', 'sw.js'];
 
