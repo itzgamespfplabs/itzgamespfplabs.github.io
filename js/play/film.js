@@ -10,7 +10,8 @@ export const hosted = id => library.find(item => item.id === id) || (imported(id
 export const FILM = { lead: 2500, last: 1.44e7, most: 86400 };
 export const slope = (z) => { let h = 0; for (let r = 1; r < ROWS; r++) h += ease(clamp((z - (FRONT + r * PITCH - 1.05)) / .3, 0, 1)) * LIFT; return h; };
 export const seatAt = (n) => { const r = Math.floor(n / COLS), c = n % COLS, z = FRONT + r * PITCH; return { x: (c - (COLS - 1) / 2) * .95 + (c < COLS / 2 ? -.7 : .7), y: r * LIFT, z, row: r, col: c }; };
-export const videoOf = (text) => { const t = String(text || '').trim().slice(0, 300); if (/^[\w-]{11}$/.test(t)) return { id: t, from: 0 }; const m = t.match(/^(?:https?:\/\/)?(?:www\.|m\.|music\.)?(?:youtube\.com\/(?:watch\?(?:[^#\s]*&)?v=|shorts\/|embed\/|live\/)|youtu\.be\/)([\w-]{11})(?![\w-])/i); if (!m) return null; const q = t.match(/[?&#](?:t|start)=(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s?)?/); return { id: m[1], from: q ? clamp((+q[1] || 0) * 3600 + (+q[2] || 0) * 60 + (+q[3] || 0), 0, FILM.most) : 0 }; };
+export const embedHost = attempt => attempt === 1 ? 'https://www.youtube.com' : 'https://www.youtube-nocookie.com';
+export const videoOf = (text) => { const t = String(text || '').trim().slice(0, 300); if (/^[\w-]{11}$/.test(t)) return { id: t, from: 0 }; const m = t.match(/^(?:https?:\/\/)?(?:www\.|m\.|music\.)?(?:youtube\.com\/(?:watch\?(?:[^#\s]*&)?v=|shorts\/|embed\/|live\/)|youtube-nocookie\.com\/embed\/|youtu\.be\/)([\w-]{11})(?![\w-])/i); if (!m) return null; const q = t.match(/[?&#](?:t|start)=(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s?)?/); return { id: m[1], from: q ? clamp((+q[1] || 0) * 3600 + (+q[2] || 0) * 60 + (+q[3] || 0), 0, FILM.most) : 0 }; };
 export const spotOf = (f, t) => f.on ? f.pos + Math.max(0, t - f.at) / 1000 : f.pos;
 const GOOD = [2, 1, 3, 4, 0].flatMap((r) => [5, 6, 4, 7, 3, 8, 2, 9, 1, 10, 0, 11].map((c) => r * COLS + c));
 export class Film {

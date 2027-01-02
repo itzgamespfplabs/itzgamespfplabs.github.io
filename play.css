@@ -183,3 +183,9 @@ input,select{background:var(--night2);border:0;border-radius:6px;padding:10px 12
 #tabgrid .checking-preview{background:rgba(127,147,140,.13);border-radius:8px;pointer-events:none}
 #tabgrid .checking-preview>*{opacity:0}
 #tabnote .key{margin-left:6px}
+
+#shortkeys:not([hidden]){display:flex;gap:6px;flex-wrap:wrap}
+#shortkeys .key{flex:1;padding:6px;font-size:13px;min-width:0}
+#tabview:has(.tall) #tabside{min-height:0;overflow-y:auto;overscroll-behavior:contain}
+#tabview:has(.tall) #tabside>*{flex-shrink:0}
+@media(max-width:560px){#shortkeys .key{min-width:60px}}

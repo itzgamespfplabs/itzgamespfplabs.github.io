@@ -3,7 +3,7 @@ import { swapWorld } from './world.js';
 import { R } from './body.js';
 import { tile, sign, Heap } from './circuit.js';
 import { Tablet } from './tablet.js';
-import { ROWS, COLS, SEATS, PITCH, FRONT, SCREEN, HALL, slope, seatAt, spotOf, videoOf, library, hosted } from './film.js';
+import { ROWS, COLS, SEATS, PITCH, FRONT, SCREEN, HALL, slope, seatAt, spotOf, videoOf, library, hosted, embedHost } from './film.js';
 
 const V = THREE.Vector3, $ = (q) => document.querySelector(q), up = new V(0, 1, 0), clamp = (v, a, b) => Math.max(a, Math.min(b, v)), clock = (s) => { s = Math.max(0, Math.floor(s)); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, q = String(s % 60).padStart(2, '0'); return h ? `${h}:${String(m).padStart(2, '0')}:${q}` : `${m}:${q}`; };
 let kit; const parts = () => kit ||= import('../../lib/GLTFLoader.js').then((m) => new m.GLTFLoader().loadAsync('models/theater.glb')).then((g) => { const o = {}; g.scene.traverse((m) => { if (m.isMesh) o[m.name] = m.geometry; }); return o; }).catch(() => { kit = null; return null; });
@@ -172,7 +172,7 @@ export class Theater {
     this.timeout = setTimeout(fallback,10000);
     try {
       this.player = new YT.Player('filmslot', {
-        width:1280, height:720, videoId:this.version||id, host:'https://www.youtube-nocookie.com',
+        width:1280, height:720, videoId:this.version||id, host:embedHost(this.attempt),
         playerVars:{autoplay:1,controls:0,disablekb:1,fs:0,playsinline:1,rel:0,start:Math.floor(from),origin:location.origin},
         events:{
           onReady: e => {
